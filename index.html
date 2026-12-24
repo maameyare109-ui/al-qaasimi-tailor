@@ -9,6 +9,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Al Qaasimi">
     <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Font Awesome -->
@@ -199,13 +200,12 @@
             if (btn) btn.innerText = lang === 'so' ? 'SO / EN' : 'EN / SO';
         }
 
-        // --- Persistent Database & Safe Migration ---
-        const DB_KEY = 'al_qaasimi_pro_persistent_v1';
-        const LEGACY_DB_KEYS = ['al_qaasimi_pro_v5_garments', 'al_qaasimi_pro_v4', 'al_qaasimi_pro_v3', 'al_qaasimi_pro_v2', 'al_qaasimi_pro_v1'];
+        // --- Persistent Database (NO Hodan Cabdi default) ---
+        const DB_KEY = 'al_qaasimi_pro_persistent_v2';
+        const LEGACY_DB_KEYS = ['al_qaasimi_pro_persistent_v1', 'al_qaasimi_pro_v5_garments', 'al_qaasimi_pro_v4', 'al_qaasimi_pro_v3', 'al_qaasimi_pro_v2', 'al_qaasimi_pro_v1'];
         const defaultDB = {
             users: [
-                { id: 'admin', name: 'Main Admin', role: 'main_admin', pin: '1234', active: true, phone: '' },
-                { id: 'emp1', name: 'Hodan Cabdi', role: 'employee', pin: '0000', active: true, phone: '' }
+                { id: 'admin', name: 'Main Admin', role: 'main_admin', pin: '1234', active: true, phone: '' }
             ],
             customers: [], orders: [], appointments: [], attendance: [],
             inventory: [], expenses: [], payments: [],
@@ -220,6 +220,13 @@
             ]
         };
 
+        function sanitizeUsers(users) {
+            const list = Array.isArray(users) ? users.slice() : [];
+            const admin = list.find(u => u && u.role === 'main_admin') || defaultDB.users[0];
+            const others = list.filter(u => u && u.role !== 'main_admin' && u.id !== 'emp1');
+            return [admin, ...others];
+        }
+
         function loadPersistentDB() {
             try {
                 let raw = localStorage.getItem(DB_KEY);
@@ -228,7 +235,6 @@
                         const legacyRaw = localStorage.getItem(legacyKey);
                         if (legacyRaw) {
                             raw = legacyRaw;
-                            localStorage.setItem(DB_KEY, legacyRaw);
                             break;
                         }
                     }
@@ -238,17 +244,14 @@
                     ...JSON.parse(JSON.stringify(defaultDB)),
                     ...(parsed && typeof parsed === 'object' ? parsed : {})
                 };
-                if (!Array.isArray(merged.users) || !merged.users.length) {
-                    merged.users = JSON.parse(JSON.stringify(defaultDB.users));
-                } else if (!merged.users.some(u => u.role === 'main_admin')) {
-                    merged.users.unshift(defaultDB.users[0]);
-                }
+                merged.users = sanitizeUsers(merged.users);
                 ['customers', 'orders', 'appointments', 'attendance', 'inventory', 'expenses', 'payments'].forEach(k => {
                     if (!Array.isArray(merged[k])) merged[k] = [];
                 });
                 if (!Array.isArray(merged.garmentTypes) || !merged.garmentTypes.length) {
                     merged.garmentTypes = [...defaultDB.garmentTypes];
                 }
+                localStorage.setItem(DB_KEY, JSON.stringify(merged));
                 return merged;
             } catch (err) {
                 return JSON.parse(JSON.stringify(defaultDB));
@@ -295,12 +298,16 @@
 
         function saveDB() {
             try {
-                localStorage.setItem(DB_KEY, JSON.stringify(db));
+                db.users = sanitizeUsers(db.users);
+                const payload = JSON.stringify(db);
+                localStorage.setItem(DB_KEY, payload);
+                try { window.name = 'AQ_DB:' + payload; } catch (_) {}
             } catch (err) {
-                showToast('Kaydinta browser-ka way buuxsantay!');
+                showToast('Kaydinta browser-ka way buuxsantay! Export JSON samee.');
             }
         }
         function logout() {
+            saveDB();
             currentUser = null;
             populateLogin();
             document.getElementById('login-screen').classList.remove('hidden');
@@ -919,10 +926,6 @@
                         </form>
                     </div>
                 ` : ''}
-                <div class="bg-white p-4 rounded-2xl border border-purple-100 space-y-2">
-                    <h3 class="text-xs font-bold text-purple-950">Ku rakib Telefoonka</h3>
-                    <p class="text-[11px] text-slate-600">Android Chrome: <b>⋮</b> → <b>Add to Home screen</b>.<br>iPhone Safari: <b>Share</b> → <b>Add to Home Screen</b>.</p>
-                </div>
                 ${isAdmin() ? `
                     <div class="bg-white p-4 rounded-2xl border border-purple-100 flex gap-2">
                         <button onclick="exportBackup()" class="flex-1 bg-purple-900 text-white font-bold py-2.5 rounded-xl text-xs">Export JSON</button>
@@ -941,10 +944,7 @@
             if (!adminUser) return;
             adminUser.pin = pin;
             if (currentUser.id === adminUser.id) currentUser.pin = pin;
-            saveDB();
-            populateLogin();
-            navigate('settings');
-            showToast('PIN-ka Main Admin waa la beddelay!');
+            saveDB(); populateLogin(); navigate('settings'); showToast('PIN-ka Main Admin waa la beddelay!');
         }
 
         function changeEmployeePin(e) {
@@ -956,10 +956,7 @@
             const emp = db.users.find(u => u.id === empId && u.role === 'employee');
             if (!emp) return;
             emp.pin = pin;
-            saveDB();
-            populateLogin();
-            navigate('settings');
-            showToast(`PIN-ka ${emp.name} waa la beddelay!`);
+            saveDB(); populateLogin(); navigate('settings'); showToast(`PIN-ka ${emp.name} waa la beddelay!`);
         }
 
         // --- Modals & Actions ---
@@ -968,9 +965,7 @@
             document.getElementById('modal-body').innerHTML = html;
             document.getElementById('modal-overlay').classList.remove('hidden');
         }
-        function closeModal() {
-            document.getElementById('modal-overlay').classList.add('hidden');
-        }
+        function closeModal() { document.getElementById('modal-overlay').classList.add('hidden'); }
         function emptyState(txt) { return `<div class="bg-white p-6 rounded-2xl border border-dashed border-purple-200 text-center text-xs text-slate-500">${txt}</div>`; }
 
         function viewOrderDetails(id) {
@@ -1207,9 +1202,9 @@
         function saveNewEmployee(e) {
             e.preventDefault();
             db.users.push({ id: 'emp_' + Date.now(), name: document.getElementById('ne-name').value.trim(), role: 'employee', pin: document.getElementById('ne-pin').value.trim(), active: true });
-            saveDB(); closeModal(); navigate('employees'); showToast('Shaqaale cusub waa la abuuray!');
+            saveDB(); populateLogin(); closeModal(); navigate('employees'); showToast('Shaqaale cusub waa la abuuray!');
         }
-        function toggleEmployeeActive(id) { const u = db.users.find(x => x.id === id); u.active = u.active === false ? true : false; saveDB(); navigate('employees'); }
+        function toggleEmployeeActive(id) { const u = db.users.find(x => x.id === id); u.active = u.active === false ? true : false; saveDB(); populateLogin(); navigate('employees'); }
         function openDeleteEmployeeModal(id) {
             const u = db.users.find(x => x.id === id && x.role === 'employee');
             if (!u) return;
@@ -1227,11 +1222,7 @@
             if (!isAdmin()) return;
             db.users = db.users.filter(u => !(u.id === id && u.role === 'employee'));
             db.orders.forEach(o => { if (o.assignedTo === id) o.assignedTo = ''; });
-            saveDB();
-            populateLogin();
-            closeModal();
-            navigate('employees');
-            showToast('Shaqaalaha waa la tirtiray!');
+            saveDB(); populateLogin(); closeModal(); navigate('employees'); showToast('Shaqaalaha waa la tirtiray!');
         }
         function openNewAppointmentModal() {
             openModal('Ballan Cusub', `
@@ -1340,8 +1331,16 @@
             setTimeout(() => t.classList.add('opacity-0'), 2200);
         }
 
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') saveDB();
+        });
+        window.addEventListener('pagehide', saveDB);
+
         window.onload = function() {
             try {
+                if (navigator.storage && navigator.storage.persist) {
+                    navigator.storage.persist().catch(() => {});
+                }
                 populateLogin();
                 applyI18n();
                 if ('serviceWorker' in navigator) {
