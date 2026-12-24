@@ -158,20 +158,54 @@
             return [admin, ...others];
         }
 
+        function mergeById(primaryArr, secondaryArr) {
+            const map = new Map();
+            (Array.isArray(secondaryArr) ? secondaryArr : []).forEach(item => {
+                if (item && item.id) map.set(item.id, item);
+            });
+            (Array.isArray(primaryArr) ? primaryArr : []).forEach(item => {
+                if (item && item.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+            });
+            return Array.from(map.values());
+        }
+
+        function mergeDB(localObj, remoteObj) {
+            const a = localObj && typeof localObj === 'object' ? localObj : {};
+            const b = remoteObj && typeof remoteObj === 'object' ? remoteObj : {};
+            const base = JSON.parse(JSON.stringify(defaultDB));
+            const users = sanitizeUsers(mergeById(b.users, a.users));
+            const garmentTypes = Array.from(new Set([...(Array.isArray(b.garmentTypes) ? b.garmentTypes : []), ...(Array.isArray(a.garmentTypes) ? a.garmentTypes : base.garmentTypes)]));
+            return {
+                ...base,
+                users,
+                customers: mergeById(b.customers, a.customers),
+                orders: mergeById(b.orders, a.orders),
+                appointments: mergeById(b.appointments, a.appointments),
+                attendance: mergeById(b.attendance, a.attendance),
+                inventory: mergeById(b.inventory, a.inventory),
+                expenses: mergeById(b.expenses, a.expenses),
+                payments: mergeById(b.payments, a.payments),
+                garmentTypes
+            };
+        }
+
         function loadPersistentDB() {
             try {
-                let raw = localStorage.getItem(DB_KEY);
-                if (!raw) {
-                    for (const k of LEGACY_DB_KEYS) {
-                        const lr = localStorage.getItem(k);
-                        if (lr) { raw = lr; break; }
+                let merged = JSON.parse(JSON.stringify(defaultDB));
+                const keysToCheck = [DB_KEY, ...LEGACY_DB_KEYS];
+                for (const k of keysToCheck) {
+                    const raw = localStorage.getItem(k);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        merged = mergeDB(merged, parsed);
                     }
                 }
-                const parsed = raw ? JSON.parse(raw) : JSON.parse(JSON.stringify(defaultDB));
-                const merged = { ...JSON.parse(JSON.stringify(defaultDB)), ...(parsed && typeof parsed === 'object' ? parsed : {}) };
-                merged.users = sanitizeUsers(merged.users);
-                ['customers', 'orders', 'appointments', 'attendance', 'inventory', 'expenses', 'payments'].forEach(k => { if (!Array.isArray(merged[k])) merged[k] = []; });
-                if (!Array.isArray(merged.garmentTypes) || !merged.garmentTypes.length) merged.garmentTypes = [...defaultDB.garmentTypes];
+                if (window.name && window.name.startsWith('AQ_DB:')) {
+                    try {
+                        const winParsed = JSON.parse(window.name.slice(6));
+                        merged = mergeDB(merged, winParsed);
+                    } catch (_) {}
+                }
                 localStorage.setItem(DB_KEY, JSON.stringify(merged));
                 return merged;
             } catch (_) {
@@ -215,7 +249,7 @@
                         .subscribe();
                 }
                 pullFromSupabase(true);
-                setInterval(() => pullFromSupabase(true), 5000);
+                setInterval(() => pullFromSupabase(true), 6000);
             } catch (_) {
                 setSyncStatus('Sync: REST Mode');
                 pullFromSupabase(true);
@@ -223,18 +257,16 @@
         }
 
         function applyRemoteDB(remoteData) {
-            if (!remoteData || !Array.isArray(remoteData.users) || !remoteData.users.length) return;
-            const sig = JSON.stringify(remoteData);
-            if (sig === lastRemoteSig) return;
+            if (!remoteData || typeof remoteData !== 'object') return;
+            const merged = mergeDB(db, remoteData);
+            const sig = JSON.stringify(merged);
+            if (sig === lastRemoteSig && sig === JSON.stringify(db)) return;
             lastRemoteSig = sig;
             isApplyingRemoteDB = true;
             try {
-                const merged = { ...JSON.parse(JSON.stringify(defaultDB)), ...remoteData };
-                merged.users = sanitizeUsers(merged.users);
-                ['customers', 'orders', 'appointments', 'attendance', 'inventory', 'expenses', 'payments'].forEach(k => { if (!Array.isArray(merged[k])) merged[k] = []; });
-                if (!Array.isArray(merged.garmentTypes) || !merged.garmentTypes.length) merged.garmentTypes = [...defaultDB.garmentTypes];
                 db = merged;
-                localStorage.setItem(DB_KEY, JSON.stringify(db));
+                localStorage.setItem(DB_KEY, sig);
+                try { window.name = 'AQ_DB:' + sig; } catch (_) {}
                 populateLogin();
                 if (currentUser) {
                     const updatedUser = db.users.find(u => u.id === currentUser.id);
@@ -258,12 +290,21 @@
                 }
                 const rows = await res.json();
                 const remoteData = rows && rows[0] && rows[0].data;
-                if (remoteData && Array.isArray(remoteData.users) && remoteData.users.length) {
+                if (remoteData && typeof remoteData === 'object' && Object.keys(remoteData).length > 0) {
+                    const beforeSig = JSON.stringify(db);
                     applyRemoteDB(remoteData);
                     setSyncStatus('Sync: Live');
+                    if (JSON.stringify(db) !== beforeSig) {
+                        await pushToSupabase();
+                    }
                     if (!isInitial) showToast('Xogta Supabase waa la cusboonaysiiyey');
                 } else {
-                    await pushToSupabase();
+                    const hasLocalData = (db.customers && db.customers.length) || (db.orders && db.orders.length) || (db.users && db.users.length > 1);
+                    if (hasLocalData) {
+                        await pushToSupabase();
+                    } else {
+                        setSyncStatus('Sync: Live');
+                    }
                 }
             } catch (_) {
                 setSyncStatus('Sync: Offline', true);
@@ -561,11 +602,92 @@
         }
 
         function renderSettings() {
-            return `<h2 class="text-base font-extrabold text-purple-950">${t('settings')}</h2>
-                <div class="bg-white p-4 rounded-2xl border border-purple-100 flex gap-2">
-                    <button onclick="exportBackup()" class="flex-1 bg-purple-900 text-white font-bold py-2.5 rounded-xl text-xs">Export JSON</button>
-                    <button onclick="resetApp()" class="flex-1 bg-rose-50 text-rose-700 font-bold py-2.5 rounded-xl text-xs">Reset App</button>
-                </div>`;
+            const adminUser = db.users.find(u => u.role === 'main_admin') || { id: 'admin', name: 'Main Admin', pin: '1234' };
+            const employees = db.users.filter(u => u.role === 'employee');
+            return `
+                <h2 class="text-base font-extrabold text-purple-950">${t('settings')}</h2>
+                <div class="bg-white p-4 rounded-2xl border border-purple-100 space-y-2">
+                    <h3 class="text-xs font-bold text-purple-950">Luqadda / Language</h3>
+                    <button onclick="toggleLanguage()" class="w-full bg-purple-50 text-purple-900 font-bold py-2.5 rounded-xl text-xs">Beddel Luqadda (${lang === 'so' ? 'Af-Soomaali → English' : 'English → Af-Soomaali'})</button>
+                </div>
+                ${isAdmin() ? `
+                    <div class="bg-white p-4 rounded-2xl border border-purple-100 space-y-3">
+                        <div class="flex justify-between items-center">
+                            <h3 class="text-xs font-bold text-purple-950"><i class="fa-solid fa-user-shield text-amber-600 mr-1"></i> Maamulka Admins & PIN-nada</h3>
+                            <button type="button" onclick="openNewEmployeeModal()" class="bg-purple-900 text-white text-[10px] font-bold px-2.5 py-1.5 rounded-lg">+ Employee Admin</button>
+                        </div>
+                        <form onsubmit="changeAdminPin(event)" class="space-y-2 text-xs bg-purple-50/60 p-3 rounded-xl border border-purple-100">
+                            <p class="font-bold text-purple-950">Main Admin</p>
+                            <input id="admin-name-input" type="text" required value="${adminUser.name.replace(/"/g, '&quot;')}" placeholder="Magaca Main Admin" class="w-full border border-purple-200 rounded-xl px-3 py-2 bg-white">
+                            <div class="flex gap-2">
+                                <input id="admin-new-pin" type="password" inputmode="numeric" minlength="4" required value="${adminUser.pin}" placeholder="PIN-ka Main Admin" class="flex-1 border border-purple-200 rounded-xl px-3 py-2 bg-white">
+                                <button type="submit" class="bg-purple-900 text-white font-bold px-3.5 py-2 rounded-xl">Kaydi</button>
+                            </div>
+                        </form>
+                        <form onsubmit="changeEmployeePin(event)" class="space-y-2 text-xs pt-2 border-t border-purple-100">
+                            <p class="font-bold text-purple-950">Employee Admins / Shaqaalaha</p>
+                            <select id="emp-pin-select" class="w-full border border-purple-200 rounded-xl px-3 py-2 bg-white">
+                                ${employees.length
+                                    ? employees.map(u => `<option value="${u.id}">${u.name} (PIN: ${u.pin} • ${u.active !== false ? 'Active' : 'Disabled'})</option>`).join('')
+                                    : `<option value="">Shaqaale lama diiwaangelin</option>`}
+                            </select>
+                            <div class="flex gap-2">
+                                <input id="emp-new-pin" type="password" inputmode="numeric" minlength="4" required placeholder="PIN cusub" class="flex-1 border border-purple-200 rounded-xl px-3 py-2 bg-white">
+                                <button type="submit" ${!employees.length ? 'disabled' : ''} class="gold-gradient text-purple-950 font-extrabold px-3.5 py-2 rounded-xl disabled:opacity-40">Beddel</button>
+                            </div>
+                        </form>
+                        ${employees.length ? `
+                            <div class="space-y-1.5 pt-2 border-t border-purple-100">
+                                ${employees.map(u => `
+                                    <div class="flex items-center justify-between text-xs bg-slate-50 px-3 py-2 rounded-xl">
+                                        <div><b class="text-purple-950">${u.name}</b> <span class="text-[10px] text-slate-500">PIN: ${u.pin}</span></div>
+                                        <div class="flex gap-1">
+                                            <button type="button" onclick="toggleEmployeeActive('${u.id}'); navigate('settings');" class="text-[10px] font-bold px-2 py-1 rounded-lg ${u.active !== false ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-800'}">${u.active !== false ? 'Jooji' : 'Daar'}</button>
+                                            <button type="button" onclick="deleteEmployee('${u.id}'); navigate('settings');" class="text-[10px] font-bold px-2 py-1 rounded-lg bg-rose-100 text-rose-700"><i class="fa-solid fa-trash"></i></button>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border border-purple-100 flex items-center justify-between gap-2">
+                        <span class="text-[11px] text-slate-600">Xogta waxay si toos ah ugu kaydsantaa <b>Supabase</b>.</span>
+                        <button onclick="resetApp()" class="bg-rose-50 text-rose-700 font-bold px-4 py-2 rounded-xl text-xs">Reset App</button>
+                    </div>
+                ` : ''}
+            `;
+        }
+
+        function changeAdminPin(e) {
+            e.preventDefault();
+            if (!isAdmin()) return;
+            const nameInput = document.getElementById('admin-name-input');
+            const pin = document.getElementById('admin-new-pin').value.trim();
+            if (pin.length < 4) { showToast('PIN-ku waa inuu ka badnaadaa 3 xaraf'); return; }
+            const adminUser = db.users.find(u => u.role === 'main_admin');
+            if (!adminUser) return;
+            if (nameInput && nameInput.value.trim()) adminUser.name = nameInput.value.trim();
+            adminUser.pin = pin;
+            if (currentUser.id === adminUser.id) {
+                currentUser.name = adminUser.name;
+                currentUser.pin = pin;
+                document.getElementById('drawer-user-name').innerText = adminUser.name;
+            }
+            saveDB(); populateLogin(); navigate('settings');
+            showToast('Main Admin waa la cusboonaysiiyey!');
+        }
+
+        function changeEmployeePin(e) {
+            e.preventDefault();
+            if (!isAdmin()) return;
+            const empId = document.getElementById('emp-pin-select').value;
+            const pin = document.getElementById('emp-new-pin').value.trim();
+            if (!empId || pin.length < 4) { showToast('Dooro shaqaale oo geli PIN sax ah'); return; }
+            const emp = db.users.find(u => u.id === empId && u.role === 'employee');
+            if (!emp) return;
+            emp.pin = pin;
+            saveDB(); populateLogin(); navigate('settings');
+            showToast(`PIN-ka ${emp.name} waa la beddelay!`);
         }
 
         function openModal(title, html) { document.getElementById('modal-title').innerText = title; document.getElementById('modal-body').innerHTML = html; document.getElementById('modal-overlay').classList.remove('hidden'); }
@@ -647,7 +769,6 @@
         function saveInventory(e) { e.preventDefault(); db.inventory.push({ id: 'i_'+Date.now(), name: document.getElementById('iv-n').value, category: document.getElementById('iv-c').value, qty: Number(document.getElementById('iv-q').value), unit: document.getElementById('iv-u').value, min: 5 }); saveDB(); closeModal(); navigate('inventory'); }
         function openAddExpenseModal() { openModal('Kharash Cusub', `<form onsubmit="saveExpense(event)" class="space-y-3 text-xs"><select id="ex-c" class="w-full border rounded-xl p-2.5"><option>Maro & Agab</option><option>Kiro</option><option>Koronto</option><option>Mushahar</option><option>Dayactir</option><option>Kale</option></select><input id="ex-d" required placeholder="Faahfaahin" class="w-full border rounded-xl p-2.5"><input id="ex-a" type="number" step="0.01" min="0.01" required placeholder="Lacagta ($)" class="w-full border rounded-xl p-2.5"><button class="w-full bg-purple-900 text-white font-bold py-2.5 rounded-xl">Kaydi</button></form>`); }
         function saveExpense(e) { e.preventDefault(); db.expenses.push({ id: 'e_'+Date.now(), category: document.getElementById('ex-c').value, desc: document.getElementById('ex-d').value, amount: Number(document.getElementById('ex-a').value), date: new Date().toISOString().split('T')[0] }); saveDB(); closeModal(); navigate('expenses'); }
-        function exportBackup() { const a = document.createElement('a'); a.href = 'data:text/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(db,null,2)); a.download = 'al_qaasimi_backup.json'; a.click(); }
         function resetApp() { localStorage.removeItem(DB_KEY); db = JSON.parse(JSON.stringify(defaultDB)); saveDB(); populateLogin(); navigate('dashboard'); }
         function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.remove('opacity-0'); setTimeout(() => t.classList.add('opacity-0'), 2200); }
 
