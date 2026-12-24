@@ -10,6 +10,8 @@
     <meta name="apple-mobile-web-app-title" content="Al Qaasimi">
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <!-- Supabase JS SDK (Free Live Sync) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Font Awesome -->
@@ -263,6 +265,95 @@
         let currentView = 'dashboard';
         const isAdmin = () => currentUser && currentUser.role === 'main_admin';
 
+        // --- Supabase Cloud Sync (Free Tier) ---
+        const SUPABASE_URL = 'https://zqizjxpdpsmklvidnmzz.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_SjuBG2SHyppujR5jGG02nQ_iMOdtdRO';
+        const SUPABASE_ROW_ID = 'al_qaasimi_main';
+        let sbClient = null;
+        let isApplyingRemoteDB = false;
+        let cloudSaveTimer = null;
+
+        function initSupabaseSync() {
+            try {
+                if (!window.supabase || !window.supabase.createClient) return;
+                sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+                pullFromSupabase(true);
+                sbClient
+                    .channel('al_qaasimi_state_sync')
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_state', filter: `id=eq.${SUPABASE_ROW_ID}` }, (payload) => {
+                        const remoteData = payload && payload.new && payload.new.data;
+                        if (remoteData && typeof remoteData === 'object') {
+                            applyRemoteDB(remoteData);
+                        }
+                    })
+                    .subscribe();
+            } catch (_) {}
+        }
+
+        function applyRemoteDB(remoteData) {
+            if (!remoteData || !Array.isArray(remoteData.users)) return;
+            isApplyingRemoteDB = true;
+            try {
+                const merged = {
+                    ...JSON.parse(JSON.stringify(defaultDB)),
+                    ...remoteData
+                };
+                merged.users = sanitizeUsers(merged.users);
+                ['customers', 'orders', 'appointments', 'attendance', 'inventory', 'expenses', 'payments'].forEach(k => {
+                    if (!Array.isArray(merged[k])) merged[k] = [];
+                });
+                if (!Array.isArray(merged.garmentTypes) || !merged.garmentTypes.length) {
+                    merged.garmentTypes = [...defaultDB.garmentTypes];
+                }
+                db = merged;
+                localStorage.setItem(DB_KEY, JSON.stringify(db));
+                populateLogin();
+                if (currentUser) {
+                    const updatedUser = db.users.find(u => u.id === currentUser.id);
+                    if (updatedUser) currentUser = updatedUser;
+                    navigate(currentView);
+                }
+            } finally {
+                isApplyingRemoteDB = false;
+            }
+        }
+
+        async function pullFromSupabase(isInitial = false) {
+            if (!sbClient) return;
+            try {
+                const { data, error } = await sbClient
+                    .from('app_state')
+                    .select('data')
+                    .eq('id', SUPABASE_ROW_ID)
+                    .maybeSingle();
+                if (error) return;
+                if (data && data.data && Array.isArray(data.data.users) && data.data.users.length) {
+                    applyRemoteDB(data.data);
+                } else if (isInitial) {
+                    pushToSupabase();
+                }
+            } catch (_) {}
+        }
+
+        function schedulePushToSupabase() {
+            if (!sbClient || isApplyingRemoteDB) return;
+            clearTimeout(cloudSaveTimer);
+            cloudSaveTimer = setTimeout(pushToSupabase, 400);
+        }
+
+        async function pushToSupabase() {
+            if (!sbClient || isApplyingRemoteDB) return;
+            try {
+                await sbClient
+                    .from('app_state')
+                    .upsert({
+                        id: SUPABASE_ROW_ID,
+                        data: db,
+                        updated_at: new Date().toISOString()
+                    }, { onConflict: 'id' });
+            } catch (_) {}
+        }
+
         // --- Auth & Session ---
         function populateLogin() {
             const select = document.getElementById('login-user');
@@ -302,6 +393,7 @@
                 const payload = JSON.stringify(db);
                 localStorage.setItem(DB_KEY, payload);
                 try { window.name = 'AQ_DB:' + payload; } catch (_) {}
+                schedulePushToSupabase();
             } catch (err) {
                 showToast('Kaydinta browser-ka way buuxsantay! Export JSON samee.');
             }
@@ -1343,6 +1435,7 @@
                 }
                 populateLogin();
                 applyI18n();
+                initSupabaseSync();
                 if ('serviceWorker' in navigator) {
                     navigator.serviceWorker.register('./service-worker.js').catch(() => {});
                 }
