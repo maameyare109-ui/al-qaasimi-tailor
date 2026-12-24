@@ -204,35 +204,66 @@
             if (btn) btn.innerText = lang === 'so' ? 'SO / EN' : 'EN / SO';
         }
 
-        // --- Persistent Database & Safe Merge ---
+        // --- Persistent Database & Safe Merge (with Global Tombstones) ---
         const DB_KEY = 'al_qaasimi_pro_persistent_v2';
         const LEGACY_DB_KEYS = ['al_qaasimi_pro_persistent_v1', 'al_qaasimi_pro_v5_garments', 'al_qaasimi_pro_v4', 'al_qaasimi_pro_v3', 'al_qaasimi_pro_v2', 'al_qaasimi_pro_v1'];
+        const EMPTY_DELETED = () => ({
+            users: [], customers: [], orders: [], appointments: [], attendance: [], expenses: [], payments: []
+        });
         const defaultDB = {
             users: [{ id: 'admin', name: 'Main Admin', role: 'main_admin', pin: '1234', active: true, phone: '' }],
             customers: [], orders: [], appointments: [], attendance: [],
             expenses: [], payments: [],
+            deletedIds: EMPTY_DELETED(),
             garmentTypes: ['Dirac fashion', 'Dirac caadi', 'Jalbaab', 'Xabaayad', 'Goono', 'Saako', 'Go Sariir']
         };
 
-        function sanitizeUsers(users) {
+        function sanitizeUsers(users, deletedUserIds = []) {
+            const delSet = new Set(Array.isArray(deletedUserIds) ? deletedUserIds : []);
             const list = Array.isArray(users) ? users.slice() : [];
             const admin = list.find(u => u && u.role === 'main_admin') || defaultDB.users[0];
-            const others = list.filter(u => u && u.role !== 'main_admin' && u.id !== 'emp1');
+            const others = list.filter(u => u && u.role !== 'main_admin' && u.id !== 'emp1' && !delSet.has(u.id));
             return [admin, ...others];
         }
 
-        function mergeById(primaryArr, secondaryArr) {
+        function mergeDeletedIds(a, b) {
+            const base = EMPTY_DELETED();
+            const out = {};
+            Object.keys(base).forEach(k => {
+                const arrA = Array.isArray(a && a[k]) ? a[k] : [];
+                const arrB = Array.isArray(b && b[k]) ? b[k] : [];
+                out[k] = Array.from(new Set([...arrA, ...arrB]));
+            });
+            return out;
+        }
+
+        function mergeById(primaryArr, secondaryArr, deletedSet) {
+            const del = deletedSet || new Set();
             const map = new Map();
-            (Array.isArray(secondaryArr) ? secondaryArr : []).forEach(item => { if (item && item.id) map.set(item.id, item); });
-            (Array.isArray(primaryArr) ? primaryArr : []).forEach(item => { if (item && item.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item }); });
+            (Array.isArray(secondaryArr) ? secondaryArr : []).forEach(item => {
+                if (item && item.id && !del.has(item.id)) map.set(item.id, item);
+            });
+            (Array.isArray(primaryArr) ? primaryArr : []).forEach(item => {
+                if (item && item.id && !del.has(item.id)) {
+                    map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+                }
+            });
             return Array.from(map.values());
+        }
+
+        function markDeleted(collection, id) {
+            if (!id) return;
+            if (!db.deletedIds || typeof db.deletedIds !== 'object') db.deletedIds = EMPTY_DELETED();
+            if (!Array.isArray(db.deletedIds[collection])) db.deletedIds[collection] = [];
+            if (!db.deletedIds[collection].includes(id)) db.deletedIds[collection].push(id);
         }
 
         function mergeDB(localObj, remoteObj) {
             const a = localObj && typeof localObj === 'object' ? localObj : {};
             const b = remoteObj && typeof remoteObj === 'object' ? remoteObj : {};
             const base = JSON.parse(JSON.stringify(defaultDB));
-            const users = sanitizeUsers(mergeById(b.users, a.users));
+            const deletedIds = mergeDeletedIds(a.deletedIds, b.deletedIds);
+            const users = sanitizeUsers(mergeById(b.users, a.users, new Set(deletedIds.users)), deletedIds.users);
             const garmentTypes = Array.from(new Set([
                 ...(Array.isArray(b.garmentTypes) ? b.garmentTypes : []),
                 ...(Array.isArray(a.garmentTypes) ? a.garmentTypes : base.garmentTypes)
@@ -240,12 +271,13 @@
             return {
                 ...base,
                 users,
-                customers: mergeById(b.customers, a.customers),
-                orders: mergeById(b.orders, a.orders),
-                appointments: mergeById(b.appointments, a.appointments),
-                attendance: mergeById(b.attendance, a.attendance),
-                expenses: mergeById(b.expenses, a.expenses),
-                payments: mergeById(b.payments, a.payments),
+                customers: mergeById(b.customers, a.customers, new Set(deletedIds.customers)),
+                orders: mergeById(b.orders, a.orders, new Set(deletedIds.orders)),
+                appointments: mergeById(b.appointments, a.appointments, new Set(deletedIds.appointments)),
+                attendance: mergeById(b.attendance, a.attendance, new Set(deletedIds.attendance)),
+                expenses: mergeById(b.expenses, a.expenses, new Set(deletedIds.expenses)),
+                payments: mergeById(b.payments, a.payments, new Set(deletedIds.payments)),
+                deletedIds,
                 garmentTypes
             };
         }
@@ -409,7 +441,8 @@
 
         function saveDB() {
             try {
-                db.users = sanitizeUsers(db.users);
+                db.deletedIds = mergeDeletedIds(EMPTY_DELETED(), db.deletedIds);
+                db.users = sanitizeUsers(db.users, db.deletedIds.users);
                 const payload = JSON.stringify(db);
                 localStorage.setItem(DB_KEY, payload);
                 try { window.name = 'AQ_DB:' + payload; } catch (_) {}
@@ -779,7 +812,7 @@
         }
 
         function renderAppointments() {
-            return `<div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-purple-950">${t('appointments')}</h2><button onclick="openNewAppointmentModal()" class="bg-purple-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl">+ Ballan</button></div><div class="space-y-2.5">${db.appointments.map(a => `<div class="bg-white p-4 rounded-2xl border border-purple-100 shadow-sm flex justify-between items-center"><div><h4 class="font-bold text-sm text-purple-950">${getCustomer(a.customerId).name}</h4><p class="text-xs text-slate-500">${a.date} • ${a.time}</p><p class="text-[11px] text-amber-700 font-medium">${a.reason}</p></div><span class="text-[10px] font-bold bg-purple-100 text-purple-800 px-2.5 py-1 rounded-full">${a.status}</span></div>`).join('') || emptyState('Ballamo ma jiraan.')}</div>`;
+            return `<div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-purple-950">${t('appointments')}</h2><button onclick="openNewAppointmentModal()" class="bg-purple-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl">+ Ballan</button></div><div class="space-y-2.5">${db.appointments.map(a => `<div class="bg-white p-4 rounded-2xl border border-purple-100 shadow-sm flex justify-between items-center gap-2"><div><h4 class="font-bold text-sm text-purple-950">${getCustomer(a.customerId).name}</h4><p class="text-xs text-slate-500">${a.date} • ${a.time}</p><p class="text-[11px] text-amber-700 font-medium">${a.reason}</p></div><div class="flex items-center gap-1.5"><span class="text-[10px] font-bold bg-purple-100 text-purple-800 px-2.5 py-1 rounded-full">${a.status}</span>${isAdmin() ? `<button onclick="deleteAppointment('${a.id}')" class="w-7 h-7 bg-rose-50 text-rose-600 rounded-lg text-[11px]"><i class="fa-solid fa-trash"></i></button>` : ''}</div></div>`).join('') || emptyState('Ballamo ma jiraan.')}</div>`;
         }
 
         function renderPayments() {
@@ -1039,6 +1072,7 @@
 
         function deleteAttendance(id) {
             if (!isAdmin()) return;
+            markDeleted('attendance', id);
             db.attendance = db.attendance.filter(a => a.id !== id);
             saveDB(); navigate('attendance'); showToast('Diiwaanka xaadirinta waa la tirtiray');
         }
@@ -1302,14 +1336,54 @@
         function saveNewCustomer(e) { e.preventDefault(); db.customers.push({ id: 'c_'+Date.now(), name: val('nc-name'), phone: val('nc-phone'), measurements: {} }); saveDB(); closeModal(); navigate('customers'); }
         function openEditCustomerModal(id) { const c = db.customers.find(x => x.id === id); if (!c) return; openModal('Wax ka beddel Macmiilka', `<form onsubmit="saveEditCustomer(event,'${id}')" class="space-y-3 text-xs"><input id="ec-name" required value="${c.name.replace(/"/g,'&quot;')}" class="w-full border rounded-xl p-2.5"><input id="ec-phone" required value="${c.phone.replace(/"/g,'&quot;')}" class="w-full border rounded-xl p-2.5"><button class="w-full gold-gradient text-purple-950 font-extrabold py-3 rounded-xl">Kaydi Isbeddelka</button></form>`); }
         function saveEditCustomer(e, id) { e.preventDefault(); const c = db.customers.find(x => x.id === id); if (!c) return; c.name = val('ec-name'); c.phone = val('ec-phone'); saveDB(); closeModal(); navigate('customers'); showToast('Macmiilka waa la cusboonaysiiyey!'); }
-        function deleteOrder(id) { if (!isAdmin()) return; db.orders = db.orders.filter(o => o.id !== id); db.payments = db.payments.filter(p => p.orderId !== id); saveDB(); navigate(currentView, orderFilter); }
-        function deleteCustomer(id) { db.customers = db.customers.filter(c => c.id !== id); saveDB(); navigate('customers'); }
+
+        function deleteOrder(id) {
+            if (!isAdmin()) return;
+            markDeleted('orders', id);
+            db.orders = db.orders.filter(o => o.id !== id);
+            db.payments.filter(p => p.orderId === id).forEach(p => markDeleted('payments', p.id));
+            db.payments = db.payments.filter(p => p.orderId !== id);
+            saveDB(); navigate(currentView, orderFilter); showToast('Dalabka waa la tirtiray');
+        }
+        function deleteCustomer(id) {
+            if (!isAdmin()) return;
+            markDeleted('customers', id);
+            db.customers = db.customers.filter(c => c.id !== id);
+            saveDB(); navigate('customers'); showToast('Macmiilka waa la tirtiray');
+        }
 
         function openNewEmployeeModal() { openModal('Employee Admin Cusub', `<form onsubmit="saveNewEmployee(event)" class="space-y-3 text-xs"><input id="ne-name" required placeholder="Magaca" class="w-full border rounded-xl p-2.5"><input id="ne-pin" required placeholder="PIN (4 lambar)" inputmode="numeric" class="w-full border rounded-xl p-2.5"><button class="w-full bg-purple-900 text-white font-bold py-2.5 rounded-xl">Kaydi</button></form>`); }
         function saveNewEmployee(e) { e.preventDefault(); db.users.push({ id: 'emp_'+Date.now(), name: val('ne-name'), role: 'employee', pin: val('ne-pin'), active: true }); saveDB(); populateLogin(); closeModal(); navigate(currentView === 'settings' ? 'settings' : 'employees'); showToast('Employee Admin waa la daray!'); }
         function toggleEmployeeActive(id) { const u = db.users.find(x => x.id === id); u.active = u.active === false ? true : false; saveDB(); populateLogin(); navigate('employees'); }
-        function deleteEmployee(id) { if (!isAdmin()) return; db.users = db.users.filter(u => !(u.id === id && u.role === 'employee')); db.orders.forEach(o => { if (o.assignedTo === id) o.assignedTo = ''; }); saveDB(); populateLogin(); navigate('employees'); }
-        function saveAppointment(e) { e.preventDefault(); db.appointments.unshift({ id: 'a_'+Date.now(), customerId: val('ap-c'), date: val('ap-d'), time: val('ap-t'), reason: val('ap-r'), status: 'Scheduled' }); saveDB(); closeModal(); navigate('appointments'); }
+        function deleteEmployee(id) {
+            if (!isAdmin()) return;
+            markDeleted('users', id);
+            db.users = db.users.filter(u => !(u.id === id && u.role === 'employee'));
+            db.orders.forEach(o => { if (o.assignedTo === id) o.assignedTo = ''; });
+            saveDB(); populateLogin(); navigate('employees'); showToast('Shaqaalaha waa la tirtiray');
+        }
+
+        function openNewAppointmentModal() {
+            const today = new Date().toISOString().split('T')[0];
+            openModal('Ballan Cusub', `
+                <form onsubmit="saveAppointment(event)" class="space-y-3 text-xs">
+                    <select id="ap-c" class="w-full border rounded-xl p-2.5 bg-white">${db.customers.length ? db.customers.map(c => `<option value="${c.id}">${c.name}</option>`).join('') : `<option value="">Marka hore macmiil ku dar</option>`}</select>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input id="ap-d" type="date" required value="${today}" class="border rounded-xl p-2.5">
+                        <input id="ap-t" type="time" required value="10:00" class="border rounded-xl p-2.5">
+                    </div>
+                    <input id="ap-r" required placeholder="Sababta ballanta..." class="w-full border rounded-xl p-2.5">
+                    <button class="w-full bg-purple-900 text-white font-bold py-2.5 rounded-xl">Kaydi</button>
+                </form>
+            `);
+        }
+        function saveAppointment(e) { e.preventDefault(); if (!val('ap-c')) return; db.appointments.unshift({ id: 'a_'+Date.now(), customerId: val('ap-c'), date: val('ap-d'), time: val('ap-t'), reason: val('ap-r'), status: 'Scheduled' }); saveDB(); closeModal(); navigate('appointments'); }
+        function deleteAppointment(id) {
+            if (!isAdmin()) return;
+            markDeleted('appointments', id);
+            db.appointments = db.appointments.filter(a => a.id !== id);
+            saveDB(); navigate('appointments'); showToast('Ballanka waa la tirtiray');
+        }
 
         function openAddPaymentModal(oid) { const o = db.orders.find(x => x.id === oid); const bal = Number(o.price) - Number(o.deposit); openModal(`Lacag Bixin - ${oid}`, `<form onsubmit="savePayment(event,'${oid}')" class="space-y-3 text-xs"><p>Harsan: <b class="text-rose-600">$${bal.toFixed(2)}</b></p><input id="pay-amt" type="number" step="0.01" max="${bal}" min="0.01" required value="${bal.toFixed(2)}" class="w-full border rounded-xl p-2.5"><button class="w-full gold-gradient text-purple-950 font-bold py-2.5 rounded-xl">Xaqiiji</button></form>`); }
         function savePayment(e, oid) { e.preventDefault(); const amt = Number(val('pay-amt')); const o = db.orders.find(x => x.id === oid); o.deposit = Number(o.deposit) + amt; db.payments.push({ id: 'p_'+Date.now(), orderId: oid, amount: amt, date: new Date().toISOString().split('T')[0] }); saveDB(); closeModal(); navigate('payments'); }
@@ -1327,10 +1401,24 @@
         }
         function deleteExpense(id) {
             if (!isAdmin()) return;
+            markDeleted('expenses', id);
             db.expenses = db.expenses.filter(e => e.id !== id);
             saveDB(); navigate('expenses'); showToast('Kharashka waa la tirtiray');
         }
-        function resetApp() { localStorage.removeItem(DB_KEY); db = JSON.parse(JSON.stringify(defaultDB)); saveDB(); populateLogin(); navigate('dashboard'); }
+        function resetApp() {
+            const prevDeleted = mergeDeletedIds(EMPTY_DELETED(), db.deletedIds);
+            db.users.filter(u => u.role === 'employee').forEach(u => prevDeleted.users.push(u.id));
+            db.customers.forEach(c => prevDeleted.customers.push(c.id));
+            db.orders.forEach(o => prevDeleted.orders.push(o.id));
+            db.appointments.forEach(a => prevDeleted.appointments.push(a.id));
+            db.attendance.forEach(a => prevDeleted.attendance.push(a.id));
+            db.expenses.forEach(e => prevDeleted.expenses.push(e.id));
+            db.payments.forEach(p => prevDeleted.payments.push(p.id));
+            db = JSON.parse(JSON.stringify(defaultDB));
+            db.deletedIds = mergeDeletedIds(EMPTY_DELETED(), prevDeleted);
+            localStorage.removeItem(DB_KEY);
+            saveDB(); populateLogin(); navigate('dashboard');
+        }
         function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.remove('opacity-0'); setTimeout(() => t.classList.add('opacity-0'), 2200); }
 
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDB(); else pullFromSupabase(true); });
