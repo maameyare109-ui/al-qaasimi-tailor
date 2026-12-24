@@ -258,6 +258,26 @@
             if (!db.deletedIds[collection].includes(id)) db.deletedIds[collection].push(id);
         }
 
+        function unmarkDeleted(collection, id) {
+            if (!id || !db.deletedIds || !Array.isArray(db.deletedIds[collection])) return;
+            db.deletedIds[collection] = db.deletedIds[collection].filter(x => x !== id);
+        }
+
+        function generateNextOrderId() {
+            const deletedOrderSet = new Set(Array.isArray(db.deletedIds?.orders) ? db.deletedIds.orders : []);
+            let maxNum = 1000;
+            const scanId = (id) => {
+                const m = String(id || '').match(/(\d+)/);
+                if (m) {
+                    const n = Number(m[1]);
+                    if (Number.isFinite(n) && n > maxNum) maxNum = n;
+                }
+            };
+            (db.orders || []).forEach(o => scanId(o && o.id));
+            deletedOrderSet.forEach(scanId);
+            return 'AQ-' + (maxNum + 1);
+        }
+
         function mergeDB(localObj, remoteObj) {
             const a = localObj && typeof localObj === 'object' ? localObj : {};
             const b = remoteObj && typeof remoteObj === 'object' ? remoteObj : {};
@@ -1323,8 +1343,10 @@
             const custId = document.getElementById('no-cust').value; if (!custId) return;
             const measurements = { shoulder: val('no-m-shoulder'), bust: val('no-m-bust'), waist: val('no-m-waist'), hip: val('no-m-hip'), sleeve: val('no-m-sleeve'), armhole: val('no-m-armhole'), length: val('no-m-length'), neck: val('no-m-neck'), other: val('no-m-other') };
             const cust = db.customers.find(c => c.id === custId); if (cust) cust.measurements = { ...(cust.measurements || {}), ...measurements };
+            const newOrderId = generateNextOrderId();
+            unmarkDeleted('orders', newOrderId);
             db.orders.unshift({
-                id: 'AQ-' + (1001 + db.orders.length), customerId: custId, garment: val('no-garm'), garmentPhoto: pendingOrderPhoto || '',
+                id: newOrderId, customerId: custId, garment: val('no-garm'), garmentPhoto: pendingOrderPhoto || '',
                 assignedTo: val('no-emp'), orderDate: val('no-order-date') || new Date().toISOString().split('T')[0], dueDate: val('no-due'), pickedUpDate: '',
                 price: Number(val('no-price')), deposit: Number(val('no-dep')) || 0, status: 'New Order', notes: val('no-notes'), measurements
             });
