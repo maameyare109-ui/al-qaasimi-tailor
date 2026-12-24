@@ -78,10 +78,13 @@
                     </div>
                     <div>
                         <h1 class="text-sm font-extrabold tracking-tight leading-none">AL QAASIMI</h1>
-                        <p class="text-[10px] text-amber-300 font-semibold uppercase tracking-wider">Tailor Pro</p>
+                        <p id="sync-status" class="text-[10px] text-amber-300 font-semibold uppercase tracking-wider">Sync: Local</p>
                     </div>
                 </div>
                 <div class="flex items-center gap-1.5">
+                    <button onclick="pullFromSupabase(false)" title="Sync Now" class="bg-white/15 hover:bg-white/25 text-white w-8 h-8 rounded-lg flex items-center justify-center text-xs">
+                        <i class="fa-solid fa-rotate"></i>
+                    </button>
                     <button onclick="toggleLanguage()" id="lang-btn" class="bg-white/15 hover:bg-white/25 text-white text-[10px] font-bold px-2.5 py-1.5 rounded-lg border border-white/20">
                         SO / EN
                     </button>
@@ -273,10 +276,21 @@
         let isApplyingRemoteDB = false;
         let cloudSaveTimer = null;
 
+        function setSyncStatus(label, isError = false) {
+            const el = document.getElementById('sync-status');
+            if (!el) return;
+            el.innerText = label;
+            el.className = `text-[10px] font-semibold uppercase tracking-wider ${isError ? 'text-rose-300' : 'text-amber-300'}`;
+        }
+
         function initSupabaseSync() {
             try {
-                if (!window.supabase || !window.supabase.createClient) return;
+                if (!window.supabase || !window.supabase.createClient) {
+                    setSyncStatus('Sync: Offline SDK', true);
+                    return;
+                }
                 sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+                setSyncStatus('Sync: Connecting...');
                 pullFromSupabase(true);
                 sbClient
                     .channel('al_qaasimi_state_sync')
@@ -284,10 +298,13 @@
                         const remoteData = payload && payload.new && payload.new.data;
                         if (remoteData && typeof remoteData === 'object') {
                             applyRemoteDB(remoteData);
+                            setSyncStatus('Sync: Live');
                         }
                     })
                     .subscribe();
-            } catch (_) {}
+            } catch (_) {
+                setSyncStatus('Sync: Error', true);
+            }
         }
 
         function applyRemoteDB(remoteData) {
@@ -326,32 +343,50 @@
                     .select('data')
                     .eq('id', SUPABASE_ROW_ID)
                     .maybeSingle();
-                if (error) return;
+                if (error) {
+                    setSyncStatus('Sync: Auth/RLS Err', true);
+                    if (!isInitial) showToast('Supabase read error: ' + error.message);
+                    return;
+                }
                 if (data && data.data && Array.isArray(data.data.users) && data.data.users.length) {
                     applyRemoteDB(data.data);
-                } else if (isInitial) {
-                    pushToSupabase();
+                    setSyncStatus('Sync: Live');
+                    if (!isInitial) showToast('Xogta Supabase waa la cusboonaysiiyey');
+                } else {
+                    setSyncStatus('Sync: Pushing...');
+                    await pushToSupabase();
                 }
-            } catch (_) {}
+            } catch (_) {
+                setSyncStatus('Sync: Net Err', true);
+            }
         }
 
         function schedulePushToSupabase() {
             if (!sbClient || isApplyingRemoteDB) return;
+            setSyncStatus('Sync: Saving...');
             clearTimeout(cloudSaveTimer);
-            cloudSaveTimer = setTimeout(pushToSupabase, 400);
+            cloudSaveTimer = setTimeout(pushToSupabase, 350);
         }
 
         async function pushToSupabase() {
             if (!sbClient || isApplyingRemoteDB) return;
             try {
-                await sbClient
+                const { error } = await sbClient
                     .from('app_state')
                     .upsert({
                         id: SUPABASE_ROW_ID,
                         data: db,
                         updated_at: new Date().toISOString()
                     }, { onConflict: 'id' });
-            } catch (_) {}
+                if (error) {
+                    setSyncStatus('Sync: Write Err', true);
+                    showToast('Supabase write error: ' + error.message);
+                    return;
+                }
+                setSyncStatus('Sync: Live');
+            } catch (_) {
+                setSyncStatus('Sync: Net Err', true);
+            }
         }
 
         // --- Auth & Session ---
