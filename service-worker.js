@@ -1,8 +1,9 @@
-const CACHE_NAME = 'al-qaasimi-pro-v1';
+const CACHE_NAME = 'al-qaasimi-pro-v2';
 const ASSETS = [
   './',
   './index.html',
-  './manifest.json'
+  './manifest.json',
+  './icon.svg'
 ];
 
 self.addEventListener('install', (event) => {
