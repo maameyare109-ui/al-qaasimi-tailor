@@ -308,7 +308,7 @@
             if (snapObj && (!mainObj || countRecords(snapObj) > countRecords(mainObj))) {
                 mainObj = mergeDB(mainObj || defaultDB, snapObj);
             }
-            return mainObj ? mergeDB(defaultDB, mainObj) : structuredClone(defaultDB);
+            return mainObj ? mergeDB(defaultDB, mainObj) : JSON.parse(JSON.stringify(defaultDB));
         }
 
         let db = loadLocalDB();
@@ -675,6 +675,60 @@
             return `<div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-purple-950">${isAdmin() ? t('orders') : t('my_orders')}</h2>${isAdmin() ? `<button onclick="openNewOrderModal()" class="gold-gradient text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl">+ Dalab Cusub</button>` : ''}</div><input type="search" value="${orderSearchQuery.replace(/"/g,'&quot;')}" oninput="orderSearchQuery=this.value; navigate('orders','${orderFilter}')" placeholder="Raadi ID (AQ-01), macmiil, ama dhar..." class="w-full bg-white border border-purple-200 rounded-2xl px-3.5 py-2.5 text-xs outline-none"><div class="space-y-3">${filtered.map(orderCard).join('') || emptyState('Dalabaad ma jiraan.')}</div>`;
         }
         function renderCustomers() {
+            const q = customerSearchQuery.trim().toLowerCase();
+            const list = q ? db.customers.filter(c => `${c.name} ${c.phone}`.toLowerCase().includes(q)) : db.customers;
+            return `
+                <div class="flex justify-between items-center">
+                    <h2 class="text-base font-extrabold text-purple-950">${t('customers')}</h2>
+                    <button onclick="openNewCustomerModal()" class="gold-gradient text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl">+ Macmiil Cusub</button>
+                </div>
+                <input type="search" value="${customerSearchQuery.replace(/"/g,'&quot;')}" oninput="customerSearchQuery=this.value; navigate('customers')" placeholder="Raadi macmiil..." class="w-full bg-white border border-purple-200 rounded-2xl px-3.5 py-2.5 text-xs outline-none">
+                <div class="space-y-2.5">
+                    ${list.map(c => `
+                        <div class="bg-white border border-purple-100 rounded-2xl p-3.5 flex items-center justify-between gap-2 text-xs">
+                            <div><p class="font-extrabold text-purple-950 text-sm">${c.name}</p><p class="text-slate-500">${c.phone || '-'}</p></div>
+                            <button onclick="openNewOrderModal('${c.id}')" class="bg-purple-50 text-purple-900 border border-purple-200 font-bold px-3 py-1.5 rounded-xl">+ Dalab</button>
+                        </div>
+                    `).join('') || emptyState('Macaamiil ma jiraan.')}
+                </div>
+            `;
+        }
+        function renderEmployees() {
+            const emps = db.users.filter(u => u.role === 'employee');
+            return `
+                <div class="flex justify-between items-center">
+                    <h2 class="text-base font-extrabold text-purple-950">${t('employees')}</h2>
+                    <button onclick="openNewEmployeeModal()" class="gold-gradient text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl">+ Shaqaale Cusub</button>
+                </div>
+                <div class="space-y-2.5">
+                    ${emps.map(u => `
+                        <div class="bg-white border border-purple-100 rounded-2xl p-3.5 flex items-center justify-between gap-2 text-xs">
+                            <div><p class="font-extrabold text-purple-950 text-sm">${u.name}</p><p class="text-slate-500">PIN: ${u.pin} • ${u.active !== false ? 'Active' : 'Inactive'}</p></div>
+                            <button onclick="deleteEmployee('${u.id}')" class="text-rose-600 font-bold px-2.5 py-1.5 rounded-xl bg-rose-50">Delete</button>
+                        </div>
+                    `).join('') || emptyState('Shaqaale ma jiraan.')}
+                </div>
+            `;
+        }
+        function renderPayroll() {
+            const emps = db.users.filter(u => u.role === 'employee');
+            const rate = Number(db.commissionRate || 5);
+            return `
+                <h2 class="text-base font-extrabold text-purple-950">${t('payroll')}</h2>
+                <div class="space-y-2.5">
+                    ${emps.map(u => {
+                        const count = db.orders.filter(o => o.assignedTo === u.id && ['Approved / Completed', 'Picked Up / Delivered'].includes(o.status)).length;
+                        return `<div class="bg-white border border-purple-100 rounded-2xl p-3.5 flex justify-between items-center text-xs"><div><p class="font-extrabold text-purple-950">${u.name}</p><p class="text-slate-500">Completed: ${count}</p></div><b class="text-emerald-700">$${(count * rate).toFixed(2)}</b></div>`;
+                    }).join('') || emptyState('No payroll records.')}
+                </div>
+            `;
+        }
+        function renderInventory() {
+            return `<h2 class="text-base font-extrabold text-purple-950">${t('inventory')}</h2><div class="space-y-2">${db.inventory.map(i => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between"><span>${i.name}</span><b>${i.qty} ${i.unit || ''}</b></div>`).join('') || emptyState('Agab lama diiwaangelin.')}</div>`;
+        }
+        function renderAppointments() {
+            return `<h2 class="text-base font-extrabold text-purple-950">${t('appointments')}</h2><div class="space-y-2">${db.appointments.map(a => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between"><span>${a.customerName || a.title}</span><b>${a.date || '-'}</b></div>`).join('') || emptyState('Ballamo ma jiraan.')}</div>`;
+        }
         function renderPayments() {
             const unpaidOrders = db.orders.filter(o => orderBalance(o) > 0);
             return `
@@ -688,8 +742,12 @@
             `;
         }
         function renderAttendance() { return `<h2 class="text-base font-extrabold text-purple-950">${t('attendance')}</h2><div class="flex gap-2 mb-3"><button onclick="clockIn()" class="bg-emerald-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl">Clock In</button><button onclick="clockOut()" class="bg-amber-500 text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl">Clock Out</button></div><div class="space-y-2">${db.attendance.slice().reverse().map(a => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between"><span>${a.userName} (${a.date})</span><span>In: ${a.clockIn||'-'} / Out: ${a.clockOut||'-'}</span></div>`).join('') || emptyState('No attendance.')}</div>`; }
+        function clockIn() { const d = new Date().toISOString().split('T')[0]; const tm = new Date().toTimeString().slice(0,5); db.attendance.push({ id: 'att_' + Date.now(), userId: currentUser.id, userName: currentUser.name, date: d, clockIn: tm }); saveDB(); navigate('attendance'); showToast('Clocked In!'); }
+        function clockOut() { const d = new Date().toISOString().split('T')[0]; const tm = new Date().toTimeString().slice(0,5); const rec = db.attendance.slice().reverse().find(a => a.userId === currentUser.id && a.date === d && !a.clockOut); if (rec) rec.clockOut = tm; else db.attendance.push({ id: 'att_' + Date.now(), userId: currentUser.id, userName: currentUser.name, date: d, clockOut: tm }); saveDB(); navigate('attendance'); showToast('Clocked Out!'); }
         function renderPerformance() { return `<h2 class="text-base font-extrabold text-purple-950">${t('performance')}</h2>${emptyState('Performance view ready.')}`; }
         function renderExpenses() { return `<div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-purple-950">${t('expenses')}</h2><button onclick="openNewExpenseModal()" class="bg-rose-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl">+ Kharash</button></div><div class="space-y-2">${db.expenses.slice().reverse().map(e => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between"><span>${e.category} • ${e.desc||''}</span><b class="text-rose-600">-$${Number(e.amount).toFixed(2)}</b></div>`).join('') || emptyState('No expenses.')}</div>`; }
+        function openNewExpenseModal() { openModal('Kharash Cusub', `<form onsubmit="saveExpense(event)" class="space-y-3 text-xs"><select id="ex-cat" class="w-full border rounded-xl p-2.5">${db.expenseCategories.map(c => `<option>${c}</option>`).join('')}</select><input id="ex-amount" type="number" step="0.01" required placeholder="Lacagta ($)" class="w-full border rounded-xl p-2.5"><input id="ex-desc" placeholder="Faahfaahin" class="w-full border rounded-xl p-2.5"><button class="w-full bg-rose-600 text-white font-bold py-3 rounded-xl">Kaydi</button></form>`); }
+        function saveExpense(e) { e.preventDefault(); db.expenses.push({ id: 'ex_' + Date.now(), category: val('ex-cat'), amount: Number(val('ex-amount')), desc: val('ex-desc'), date: new Date().toISOString().split('T')[0] }); saveDB(); closeModal(); navigate('expenses'); }
         function renderReports() {
             const rev = db.payments.reduce((s,p)=>s+Number(p.amount||0),0);
             const exp = db.expenses.reduce((s,e)=>s+Number(e.amount||0),0);
@@ -734,20 +792,65 @@
         function openModal(title, html) { document.getElementById('modal-title').textContent = title; document.getElementById('modal-body').innerHTML = html; const bd = document.getElementById('modal-backdrop'); bd.classList.remove('hidden'); bd.classList.add('flex'); }
         function closeModal() { const bd = document.getElementById('modal-backdrop'); bd.classList.add('hidden'); bd.classList.remove('flex'); }
         function openNewCustomerModal() { openModal('Macmiil Cusub', `<form onsubmit="saveCustomer(event)" class="space-y-3 text-xs"><input id="nc-name" required placeholder="Magaca" class="w-full border rounded-xl p-2.5"><input id="nc-phone" required placeholder="Telefoonka" class="w-full border rounded-xl p-2.5"><button class="w-full bg-purple-900 text-white font-bold py-3 rounded-xl">Kaydi</button></form>`); }
-        function saveCustomer(e) { e.preventDefault(); db.customers.unshift({ id: 'c_' + Date.now(), name: val('nc-name'), phone: val('nc-phone') }); saveDB(); closeModal(); navigate('customers'); }
+        function saveCustomer(e) { e.preventDefault(); db.customers.unshift({ id: 'c_' + Date.now(), name: val('nc-name'), phone: val('nc-phone') }); saveDB(); closeModal(); navigate('customers'); showToast('Macmiil waa la kaydiyey!'); }
         function openNewEmployeeModal() { openModal('Shaqaale Cusub', `<form onsubmit="saveEmployee(event)" class="space-y-3 text-xs"><input id="ne-name" required placeholder="Magaca" class="w-full border rounded-xl p-2.5"><input id="ne-pin" type="password" minlength="4" required placeholder="PIN" class="w-full border rounded-xl p-2.5"><button class="w-full bg-purple-900 text-white font-bold py-3 rounded-xl">Kaydi</button></form>`); }
-        function saveEmployee(e) { e.preventDefault(); db.users.push({ id: 'emp_' + Date.now(), name: val('ne-name'), phone: '', pin: val('ne-pin').trim(), role: 'employee', active: true }); saveDB(); populateLogin(); closeModal(); navigate('employees'); }
+        function saveEmployee(e) { e.preventDefault(); db.users.push({ id: 'emp_' + Date.now(), name: val('ne-name'), phone: '', pin: val('ne-pin').trim(), role: 'employee', active: true }); saveDB(); populateLogin(); closeModal(); navigate('employees'); showToast('Shaqaale waa la kaydiyey!'); }
         function deleteEmployee(id) { markDeleted('users', id); db.users = db.users.filter(u => u.id !== id); saveDB(); populateLogin(); navigate('employees'); }
         function openNewOrderModal(preselectedCustId = '') {
             const emps = db.users.filter(u => u.role === 'employee' && u.active !== false);
             const today = new Date().toISOString().split('T')[0];
-            openModal('Dalab Cusub', `<form onsubmit="saveOrder(event)" class="space-y-3 text-xs"><select id="no-cust" required class="w-full border rounded-xl p-2.5">${db.customers.map(c => `<option value="${c.id}" ${c.id===preselectedCustId?'selected':''}>${c.name}</option>`).join('')}</select><select id="no-garm" class="w-full border rounded-xl p-2.5">${db.garmentTypes.map(g => `<option>${g}</option>`).join('')}</select><select id="no-emp" required class="w-full border rounded-xl p-2.5">${emps.map(u => `<option value="${u.id}">${u.name}</option>`).join('')}</select><div class="grid grid-cols-2 gap-2"><input id="no-due" type="date" value="${today}" required class="border rounded-xl p-2.5"><input id="no-price" type="number" step="0.01" required placeholder="Price ($)" class="border rounded-xl p-2.5"></div><button type="submit" class="w-full gold-gradient text-purple-950 font-extrabold py-3 rounded-xl">Kaydi Dalabka</button></form>`);
+            openModal('Dalab Cusub', `
+                <form onsubmit="saveOrder(event)" class="space-y-3 text-xs">
+                    <select id="no-cust" required class="w-full border rounded-xl p-2.5 bg-white">${db.customers.map(c => `<option value="${c.id}" ${c.id===preselectedCustId?'selected':''}>${c.name}</option>`).join('')}</select>
+                    <select id="no-garm" class="w-full border rounded-xl p-2.5 bg-white">${db.garmentTypes.map(g => `<option>${g}</option>`).join('')}</select>
+                    <select id="no-emp" required class="w-full border rounded-xl p-2.5 bg-white">${emps.map(u => `<option value="${u.id}">${u.name}</option>`).join('')}</select>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input id="no-due" type="date" value="${today}" required class="border rounded-xl p-2.5">
+                        <input id="no-price" type="number" step="0.01" required placeholder="Price ($)" class="border rounded-xl p-2.5">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input id="no-chest" placeholder="Laabta" class="border rounded-xl p-2.5">
+                        <input id="no-neck" placeholder="Qoorta" class="border rounded-xl p-2.5">
+                        <input id="no-shoulder" placeholder="Garabka" class="border rounded-xl p-2.5">
+                        <input id="no-sleeve" placeholder="Gacmaha" class="border rounded-xl p-2.5">
+                        <input id="no-waist" placeholder="Dhexda" class="border rounded-xl p-2.5">
+                        <input id="no-hip" placeholder="Miska" class="border rounded-xl p-2.5">
+                        <input id="no-length" placeholder="Dhererka" class="border rounded-xl p-2.5">
+                        <input id="no-cuff" placeholder="Ballaarka Gacanta" class="border rounded-xl p-2.5">
+                    </div>
+                    <input id="no-mnotes" placeholder="Qoraal Cabir (Optional)" class="w-full border rounded-xl p-2.5">
+                    <label class="flex items-center gap-2 font-bold text-rose-700"><input id="no-urgent" type="checkbox"> URGENT / Degdeg</label>
+                    <button type="submit" class="w-full gold-gradient text-purple-950 font-extrabold py-3 rounded-xl">Kaydi Dalabka</button>
+                </form>
+            `);
         }
         function saveOrder(e) {
             e.preventDefault();
             const newOrderId = generateNextOrderId();
             unmarkDeleted('orders', newOrderId);
-            db.orders.unshift({ id: newOrderId, customerId: val('no-cust'), garment: val('no-garm'), assignedTo: val('no-emp'), orderDate: new Date().toISOString().split('T')[0], dueDate: val('no-due'), price: Number(val('no-price')), deposit: 0, status: 'New Order', measurements: {} });
+            db.orders.unshift({
+                id: newOrderId,
+                customerId: val('no-cust'),
+                garment: val('no-garm'),
+                assignedTo: val('no-emp'),
+                orderDate: new Date().toISOString().split('T')[0],
+                dueDate: val('no-due'),
+                price: Number(val('no-price')),
+                deposit: 0,
+                status: 'New Order',
+                urgent: !!document.getElementById('no-urgent')?.checked,
+                measurements: {
+                    chest: val('no-chest'),
+                    neck: val('no-neck'),
+                    shoulder: val('no-shoulder'),
+                    sleeve: val('no-sleeve'),
+                    waist: val('no-waist'),
+                    hip: val('no-hip'),
+                    length: val('no-length'),
+                    cuff: val('no-cuff'),
+                    notes: val('no-mnotes')
+                }
+            });
             saveDB(); closeModal(); navigate('orders', 'all'); showToast(`Dalab (${newOrderId}) waa la kaydiyey!`);
         }
         function openOrderDetail(id) {
@@ -907,3 +1010,24 @@
             if (currentView === 'payments') navigate('payments');
             else { navigate('orders', orderFilter); openOrderDetail(o.id); }
         }
+
+        const val = (id) => (document.getElementById(id)?.value || '').trim();
+        const emptyState = (msg) => `<div class="text-center py-8 text-xs text-slate-400">${msg}</div>`;
+        let toastTimer = null;
+        function showToast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.remove('hidden'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), 2800); }
+
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./service-worker.js', { scope: './' }).catch(() => {});
+            });
+        }
+        window.addEventListener('beforeunload', () => { if (hasUnsyncedLocalChanges || pendingPush) pushToSupabase(); });
+
+        applyI18n();
+        populateLogin();
+        setSyncBadge(sbClient ? 'Sync: Connecting...' : 'Sync: Local', 'bg-white/15 text-amber-200 border-white/20');
+        pullFromSupabase(true);
+        subscribeRealtime();
+    </script>
+</body>
+</html>
