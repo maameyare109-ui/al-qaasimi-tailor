@@ -43,7 +43,7 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
-    <!-- LOGIN SCREEN (Matched to Screenshot Design) -->
+    <!-- LOGIN SCREEN -->
     <div id="login-screen" class="min-h-screen purple-gradient flex items-center justify-center p-4">
         <div class="glass-login-card w-full max-w-[400px] rounded-[28px] shadow-2xl px-6 py-8 sm:px-7 sm:py-9">
             <div class="text-center mb-6">
@@ -115,7 +115,7 @@
                 </div>
 
                 <div class="flex sm:hidden items-center justify-between text-[10px] px-1 pt-0.5 border-t border-white/10">
-                    <span id="sync-status-badge-mobile" onclick="forceSyncNow()" class="cursor-pointer font-bold text-amber-200">Sync: Offline</span>
+                    <span id="sync-status-badge-mobile" onclick="forceSyncNow()" class="cursor-pointer font-bold text-amber-200">Sync: Local</span>
                     <span class="text-purple-200/80">Tap sync to refresh</span>
                 </div>
             </div>
@@ -128,8 +128,7 @@
                 <div class="p-4 border-b border-purple-100 flex items-center justify-between lg:hidden">
                     <span class="font-extrabold text-purple-950 text-sm">Menu</span>
                     <button onclick="toggleSidebar()" class="text-slate-500"><i class="fa-solid fa-xmark text-lg"></i></button>
-        <nav id="bottom-nav" class="no-print lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-purple-100 shadow-2xl z-30 grid grid-cols-5 px-1 py-1.5 gap-0.5"></nav>
-    </div>
+                </div>
                 <nav id="sidebar-nav" class="flex-1 p-3 space-y-1 overflow-y-auto"></nav>
                 <div class="p-3 border-t border-purple-100">
                     <div class="bg-purple-50 rounded-2xl p-3 text-[11px] text-purple-900">
@@ -142,7 +141,7 @@
             <main id="main-content" class="flex-1 p-3 sm:p-6 pb-24 lg:pb-8 space-y-4 min-w-0"></main>
         </div>
 
-        <nav id="bottom-nav" class="no-print lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-purple-100 shadow-2xl z-30 flex justify-around py-1.5"></nav>
+        <nav id="bottom-nav" class="no-print lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-purple-100 shadow-2xl z-30 grid grid-cols-5 px-1 py-1.5 gap-0.5"></nav>
     </div>
 
     <!-- MODAL CONTAINER -->
@@ -322,9 +321,7 @@
                 el.className = `hidden sm:inline-flex cursor-pointer text-[10px] font-bold px-2.5 py-1 rounded-full border ${cls}`;
             }
             const mob = document.getElementById('sync-status-badge-mobile');
-            if (mob) {
-                mob.textContent = text;
-            }
+            if (mob) mob.textContent = text;
         }
 
         function markDeleted(collection, id) {
@@ -432,47 +429,6 @@
             await pushToSupabase();
             if (icon) icon.classList.remove('fa-spin');
             showToast(sbClient ? 'Xogta waa la hubiyey (Local + Cloud)!' : 'Xogta Local waa la kaydiyey!');
-        }
-
-        async function pullFromSupabase(silent = true) {
-            if (!sbClient || isSyncing) return;
-            try {
-                isSyncing = true;
-                if (!silent) setSyncBadge('Pulling...', 'bg-amber-400/20 text-amber-200 border-amber-300/30');
-                const { data, error } = await sbClient.from('app_state').select('data').eq('id', 'al_qaasimi_main').maybeSingle();
-                if (error) throw error;
-                if (data && data.data && typeof data.data === 'object' && Object.keys(data.data).length > 0) {
-                    db = mergeDB(data.data, db);
-                    db.orderIdFloor = 0;
-                    try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (e) {}
-                    populateLogin();
-                    if (currentUser) {
-                        updateNotificationBadge();
-                        navigate(currentView, orderFilter);
-                    }
-                }
-                setSyncBadge('Sync: Live', 'bg-emerald-500/20 text-emerald-200 border-emerald-300/30');
-            } catch (e) {
-                setSyncBadge('Sync: Offline', 'bg-rose-500/20 text-rose-200 border-rose-300/30');
-            } finally { isSyncing = false; }
-        }
-
-        function subscribeRealtime() {
-            if (!sbClient || realtimeChannel) return;
-            try {
-                realtimeChannel = sbClient.channel('al-qaasimi-live')
-                    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_state', filter: 'id=eq.al_qaasimi_main' }, () => pullFromSupabase(true))
-                    .subscribe();
-            } catch (e) {}
-        }
-
-        async function forceSyncNow() {
-            const icon = document.getElementById('sync-spin-icon');
-            if (icon) icon.classList.add('fa-spin');
-            await pullFromSupabase(false);
-            await pushToSupabase();
-            if (icon) icon.classList.remove('fa-spin');
-            showToast('Synced with Supabase!');
         }
 
         function populateLogin() {
@@ -781,36 +737,6 @@
                     </div>
                     <div class="space-y-2.5">${orders.slice(0, 6).map(orderCard).join('') || emptyState('No orders yet.')}</div>
                 </div>
-
-                ${isAdmin() ? `
-                <div class="bg-white rounded-2xl border border-purple-100 p-4 shadow-sm space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <div>
-                            <h3 class="font-extrabold text-sm text-purple-950"><i class="fa-solid fa-users text-purple-700 mr-1.5"></i>Macaamiisha (${db.customers.length})</h3>
-                            <p class="text-[11px] text-slate-500">Arag macaamiisha, dalabyadooda, iyo lacagta harsan</p>
-                        </div>
-                        <button onclick="navigate('customers')" class="text-xs font-bold text-purple-700 hover:underline whitespace-nowrap">Dhammaan</button>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                        ${db.customers.slice(0, 6).map(c => {
-                            const custOrders = db.orders.filter(o => o.customerId === c.id);
-                            const bal = custOrders.reduce((s, o) => s + orderBalance(o), 0);
-                            return `
-                                <div class="border border-purple-100 rounded-2xl p-3 bg-purple-50/40 flex flex-col justify-between gap-2">
-                                    <div>
-                                        <p class="font-extrabold text-xs text-purple-950 truncate">${c.name}</p>
-                                        <p class="text-[11px] text-slate-500">${c.phone || '-'}</p>
-                                        <p class="text-[10px] text-slate-600 mt-1">Dalabyo: <b>${custOrders.length}</b> • Harsan: <b class="${bal>0?'text-rose-600':'text-emerald-700'}">$${bal.toFixed(2)}</b></p>
-                                    </div>
-                                    <div class="flex gap-1.5">
-                                        <button onclick="openCustomerOrdersHistoryModal('${c.id}')" class="flex-1 bg-white border border-purple-200 text-purple-900 font-bold py-1.5 rounded-xl text-[10px]">Taariikhda</button>
-                                        <button onclick="openNewOrderModal('${c.id}')" class="flex-1 bg-purple-900 text-white font-bold py-1.5 rounded-xl text-[10px]">+ Dalab</button>
-                                    </div>
-                                </div>
-                            `;
-                        }).join('') || emptyState('Weli macaamiil lama diiwaangelin.')}
-                    </div>
-                </div>` : ''}
             `;
         }
 
@@ -835,7 +761,7 @@
                             </div>
                         </div>
                         <div class="flex flex-col items-end gap-1 shrink-0">
-                            ${o.urgent ? `<span class="text-[9px] font-extrabold bg-rose-600 text-white px-2 py-0.5 rounded-full animate-pulse">🔥 URGENT</span>` : ''}
+                            ${o.urgent ? `<span class="text-[9px] font-extrabold bg-rose-600 text-white px-2 py-0.5 rounded-full animate-pulse">URGENT</span>` : ''}
                             <span class="text-[10px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${statusColor(o.status)}">${o.status}</span>
                         </div>
                     </div>
@@ -855,6 +781,8 @@
             const filtered = q ? baseFiltered.filter(o => `${o.id} ${o.garment} ${getCustomer(o.customerId).name} ${getCustomer(o.customerId).phone}`.toLowerCase().includes(q)) : baseFiltered;
             const filterChips = [
                 ['all', `Dhammaan (${allOrders.length})`],
+                ['New Order', `Cusub (${allOrders.filter(o => o.status === 'New Order').length})`],
+                ['In Progress', `Socda (${allOrders.filter(o => o.status === 'In Progress').length})`],
                 ['Pending Approval', `Approval (${allOrders.filter(o => o.status === 'Pending Approval').length})`],
                 ['Approved / Completed', `Diyaar (${allOrders.filter(o => o.status === 'Approved / Completed').length})`],
                 ['Returned for Correction', `Celis (${allOrders.filter(o => o.status === 'Returned for Correction').length})`],
@@ -863,7 +791,7 @@
             return `
                 <div class="flex justify-between items-center">
                     <h2 class="text-base font-extrabold text-purple-950">${isAdmin() ? t('orders') : t('my_orders')}</h2>
-                    ${isAdmin() ? `<button onclick="openNewOrderModal()" class="gold-gradient text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl">+ Cusub</button>` : ''}
+                    ${isAdmin() ? `<button onclick="openNewOrderModal()" class="gold-gradient text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl">+ Dalab Cusub</button>` : ''}
                 </div>
                 <input type="search" value="${orderSearchQuery.replace(/"/g,'&quot;')}" oninput="orderSearchQuery=this.value; navigate('orders','${orderFilter}')" placeholder="Raadi ID (AQ-01), macmiil, ama dhar..." class="w-full bg-white border border-purple-200 rounded-2xl px-3.5 py-2.5 text-xs outline-none focus:border-purple-600">
                 <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
@@ -1346,12 +1274,22 @@
                         <div><label class="font-bold block mb-1">Price ($)</label><input id="no-price" type="number" step="0.01" required class="w-full border rounded-xl p-2.5"></div>
                     </div>
                     <div><label class="font-bold block mb-1">Deposit ($)</label><input id="no-dep" type="number" step="0.01" value="0" class="w-full border rounded-xl p-2.5"></div>
-                    <div class="grid grid-cols-4 gap-1.5">
-                        <input id="m-chest" placeholder="Chest" class="border rounded-lg p-2">
-                        <input id="m-waist" placeholder="Waist" class="border rounded-lg p-2">
-                        <input id="m-hip" placeholder="Hip" class="border rounded-lg p-2">
-                        <input id="m-length" placeholder="Length" class="border rounded-lg p-2">
+
+                    <div class="bg-purple-50/70 border border-purple-100 rounded-2xl p-3 space-y-2">
+                        <label class="font-bold block text-purple-950"><i class="fa-solid fa-ruler mr-1 text-purple-700"></i>Cabirrada Dharka (Measurements)</label>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <div><span class="text-[10px] text-slate-500 font-semibold">Laabta (Chest)</span><input id="m-chest" placeholder="Tusaale: 38" class="w-full bg-white border rounded-lg p-2"></div>
+                            <div><span class="text-[10px] text-slate-500 font-semibold">Qoorta (Neck)</span><input id="m-neck" placeholder="Tusaale: 14" class="w-full bg-white border rounded-lg p-2"></div>
+                            <div><span class="text-[10px] text-slate-500 font-semibold">Garabka (Shoulder)</span><input id="m-shoulder" placeholder="Tusaale: 15" class="w-full bg-white border rounded-lg p-2"></div>
+                            <div><span class="text-[10px] text-slate-500 font-semibold">Gacmaha (Sleeve)</span><input id="m-sleeve" placeholder="Tusaale: 22" class="w-full bg-white border rounded-lg p-2"></div>
+                            <div><span class="text-[10px] text-slate-500 font-semibold">Dhexda (Waist)</span><input id="m-waist" placeholder="Tusaale: 32" class="w-full bg-white border rounded-lg p-2"></div>
+                            <div><span class="text-[10px] text-slate-500 font-semibold">Miska (Hip)</span><input id="m-hip" placeholder="Tusaale: 42" class="w-full bg-white border rounded-lg p-2"></div>
+                            <div><span class="text-[10px] text-slate-500 font-semibold">Dhererka (Length)</span><input id="m-length" placeholder="Tusaale: 56" class="w-full bg-white border rounded-lg p-2"></div>
+                            <div><span class="text-[10px] text-slate-500 font-semibold">Ballaarka Gacanta</span><input id="m-cuff" placeholder="Tusaale: 10" class="w-full bg-white border rounded-lg p-2"></div>
+                            <div><span class="text-[10px] text-slate-500 font-semibold">Cabir Kale</span><input id="m-extra" placeholder="Notes" class="w-full bg-white border rounded-lg p-2"></div>
+                        </div>
                     </div>
+
                     <div class="bg-purple-50/70 border border-purple-100 rounded-2xl p-3 space-y-2">
                         <label class="font-bold block text-purple-950">Sawirka Dharka / Design-ka (Optional)</label>
                         <div class="flex gap-2">
@@ -1362,7 +1300,7 @@
                         <input id="no-photo-gallery" type="file" accept="image/*" onchange="previewOrderPhoto(this)" class="hidden">
                         <img id="no-photo-preview" src="" class="hidden w-full h-36 object-cover rounded-xl border border-purple-200">
                     </div>
-                    <label class="flex items-center gap-2 bg-rose-50 border border-rose-200 rounded-xl p-2.5 text-xs font-bold text-rose-700"><input id="no-urgent" type="checkbox"> 🔥 Dalab Degdeg ah (Urgent / VIP)</label>
+                    <label class="flex items-center gap-2 bg-rose-50 border border-rose-200 rounded-xl p-2.5 text-xs font-bold text-rose-700"><input id="no-urgent" type="checkbox"> Dalab Degdeg ah (Urgent / VIP)</label>
                     <textarea id="no-notes" placeholder="Faahfaahin..." class="w-full border rounded-xl p-2.5"></textarea>
                     <button type="submit" class="w-full gold-gradient text-purple-950 font-extrabold py-3 rounded-xl">Kaydi Dalabka</button>
                 </form>
@@ -1395,7 +1333,17 @@
             const custId = val('no-cust'); if (!custId) return showToast('Add a customer first!');
             const newOrderId = generateNextOrderId();
             unmarkDeleted('orders', newOrderId);
-            const measurements = { chest: val('m-chest'), waist: val('m-waist'), hip: val('m-hip'), length: val('m-length') };
+            const measurements = {
+                chest: val('m-chest'),
+                neck: val('m-neck'),
+                shoulder: val('m-shoulder'),
+                sleeve: val('m-sleeve'),
+                waist: val('m-waist'),
+                hip: val('m-hip'),
+                length: val('m-length'),
+                cuff: val('m-cuff'),
+                extra: val('m-extra')
+            };
             db.orders.unshift({
                 id: newOrderId, customerId: custId, garment: val('no-garm'), garmentPhoto: pendingOrderPhoto || '',
                 assignedTo: val('no-emp'), orderDate: val('no-order-date') || new Date().toISOString().split('T')[0], dueDate: val('no-due'), pickedUpDate: '',
@@ -1409,6 +1357,9 @@
             const c = getCustomer(o.customerId);
             const emp = getUser(o.assignedTo);
             const bal = orderBalance(o);
+            const m = o.measurements || {};
+            const canStart = !isAdmin() && (o.status === 'New Order' || o.status === 'Returned for Correction');
+            const canSubmitApproval = !isAdmin() && o.status === 'In Progress';
             openModal(`Order ${o.id}`, `
                 <div class="space-y-3 text-xs">
                     <div class="flex justify-between items-center"><div><h4 class="font-extrabold text-base text-purple-950">${c.name}</h4><p class="text-slate-500">${c.phone||''} • ${o.garment}</p></div><span class="px-2.5 py-1 rounded-full font-bold ${statusColor(o.status)}">${o.status}</span></div>
@@ -1417,15 +1368,21 @@
                         <div>Employee: <b>${emp.name}</b></div><div>Due: <b>${o.dueDate||'-'}</b></div>
                         <div>Price: <b>$${Number(o.price||0).toFixed(2)}</b></div><div>Balance: <b class="text-rose-600">$${bal.toFixed(2)}</b></div>
                     </div>
-                    <div class="grid grid-cols-4 gap-1.5 text-center">
-                        <div class="bg-slate-50 p-2 rounded-xl">Chest<br><b>${o.measurements?.chest||'-'}</b></div>
-                        <div class="bg-slate-50 p-2 rounded-xl">Waist<br><b>${o.measurements?.waist||'-'}</b></div>
-                        <div class="bg-slate-50 p-2 rounded-xl">Hip<br><b>${o.measurements?.hip||'-'}</b></div>
-                        <div class="bg-slate-50 p-2 rounded-xl">Length<br><b>${o.measurements?.length||'-'}</b></div>
+                    <div class="grid grid-cols-3 gap-1.5 text-center">
+                        <div class="bg-slate-50 p-2 rounded-xl"><span class="text-[10px] text-slate-400 block">Laabta</span><b>${m.chest||'-'}</b></div>
+                        <div class="bg-slate-50 p-2 rounded-xl"><span class="text-[10px] text-slate-400 block">Qoorta</span><b>${m.neck||'-'}</b></div>
+                        <div class="bg-slate-50 p-2 rounded-xl"><span class="text-[10px] text-slate-400 block">Garabka</span><b>${m.shoulder||'-'}</b></div>
+                        <div class="bg-slate-50 p-2 rounded-xl"><span class="text-[10px] text-slate-400 block">Gacmaha</span><b>${m.sleeve||'-'}</b></div>
+                        <div class="bg-slate-50 p-2 rounded-xl"><span class="text-[10px] text-slate-400 block">Dhexda</span><b>${m.waist||'-'}</b></div>
+                        <div class="bg-slate-50 p-2 rounded-xl"><span class="text-[10px] text-slate-400 block">Miska</span><b>${m.hip||'-'}</b></div>
+                        <div class="bg-slate-50 p-2 rounded-xl"><span class="text-[10px] text-slate-400 block">Dhererka</span><b>${m.length||'-'}</b></div>
+                        <div class="bg-slate-50 p-2 rounded-xl"><span class="text-[10px] text-slate-400 block">Ballaar Gacan</span><b>${m.cuff||'-'}</b></div>
+                        <div class="bg-slate-50 p-2 rounded-xl"><span class="text-[10px] text-slate-400 block">Cabir Kale</span><b>${m.extra||'-'}</b></div>
                     </div>
                     ${o.notes ? `<p class="bg-slate-50 p-3 rounded-xl text-slate-600">${o.notes}</p>` : ''}
                     <div class="flex flex-wrap gap-2 pt-2">
-                        ${!isAdmin() && o.status !== 'Approved / Completed' && o.status !== 'Picked Up / Delivered' ? `<button onclick="submitForApproval('${o.id}')" class="flex-1 bg-amber-500 text-purple-950 font-extrabold py-2.5 rounded-xl">Submit for Approval</button>` : ''}
+                        ${canStart ? `<button onclick="startOrder('${o.id}')" class="flex-1 bg-sky-600 text-white font-extrabold py-2.5 rounded-xl"><i class="fa-solid fa-play mr-1"></i>Start Order</button>` : ''}
+                        ${canSubmitApproval ? `<button onclick="submitForApproval('${o.id}')" class="flex-1 bg-amber-500 text-purple-950 font-extrabold py-2.5 rounded-xl"><i class="fa-solid fa-paper-plane mr-1"></i>Submit for Approval</button>` : ''}
                         ${isAdmin() && o.status === 'Pending Approval' ? `<button onclick="approveOrder('${o.id}')" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl">Approve</button><button onclick="openReturnModal('${o.id}')" class="flex-1 bg-rose-600 text-white font-bold py-2.5 rounded-xl">Return</button>` : ''}
                         ${isAdmin() && o.status === 'Approved / Completed' ? `<button onclick="notifyCustomerWhatsApp('${o.id}')" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl"><i class="fa-brands fa-whatsapp mr-1"></i>WhatsApp</button><button onclick="markPickedUp('${o.id}')" class="flex-1 bg-purple-900 text-white font-bold py-2.5 rounded-xl">Picked Up</button>` : ''}
                         ${isAdmin() && bal > 0 ? `<button onclick="closeModal(); openPaymentModal('${o.id}')" class="flex-1 gold-gradient text-purple-950 font-extrabold py-2.5 rounded-xl">Record Payment</button>` : ''}
@@ -1435,6 +1392,7 @@
             `);
         }
 
+        function startOrder(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'In Progress'; o.returnReason = ''; saveDB(); closeModal(); navigate('orders', orderFilter); showToast('Order started (In Progress)!'); }
         function submitForApproval(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'Pending Approval'; saveDB(); closeModal(); navigate('orders', orderFilter); showToast('Submitted for Approval!'); }
         function approveOrder(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'Approved / Completed'; o.returnReason = ''; saveDB(); closeModal(); navigate('orders', orderFilter); showToast('Order Approved!'); }
         function openReturnModal(id) { openModal('Return for Correction', `<form onsubmit="submitReturn(event,'${id}')" class="space-y-3 text-xs"><textarea id="ret-reason" required placeholder="Sababta..." class="w-full border rounded-xl p-2.5"></textarea><button class="w-full bg-rose-600 text-white font-bold py-3 rounded-xl">Return Order</button></form>`); }
