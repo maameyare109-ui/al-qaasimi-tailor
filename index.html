@@ -1,1065 +1,1229 @@
 <!DOCTYPE html>
 <html lang="so">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#581c87">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Al Qaasimi tailor Pro">
-    <title>Al Qaasimi tailor Pro</title>
-    <link rel="manifest" href="./manifest.json">
-    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-    <link rel="apple-touch-icon" href="./icon-192.png">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-        * { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
-        body { background-color: #f8f7fc; color: #1e1b2e; }
-        .purple-gradient { background: linear-gradient(160deg, #4c0a7a 0%, #581c87 48%, #3b0764 100%); }
-        .gold-gradient { background: linear-gradient(135deg, #d4af37 0%, #f0cf65 55%, #c59b27 100%); }
-        .glass-login-card {
-            background: rgba(255, 255, 255, 0.10);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border: 1px solid rgba(255, 255, 255, 0.20);
-        }
-        .login-input {
-            background: rgba(45, 7, 74, 0.72);
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            color: #ffffff;
-        }
-        .login-input:focus {
-            outline: none;
-            border-color: #f0cf65;
-            box-shadow: 0 0 0 2px rgba(240, 207, 101, 0.28);
-        }
-        .no-scrollbar::-webkit-scrollbar { display: none; }
-        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-        @media print { .no-print { display: none !important; } body { background: white; } }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Al Qaasimi tailor Pro</title>
+  <meta name="theme-color" content="#581c87" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+    .gold-text { background: linear-gradient(135deg, #d4af37, #f5d76e, #b8860b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .gold-btn { background: linear-gradient(135deg, #d4af37, #f5d76e, #b8860b); color: #2e1065; }
+    .purple-bg { background: linear-gradient(145deg, #2e1065 0%, #581c87 60%, #3b0764 100%); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
 </head>
-<body class="min-h-screen flex flex-col">
+<body class="bg-slate-100 text-slate-900 min-h-screen">
 
-    <!-- LOGIN SCREEN -->
-    <div id="login-screen" class="min-h-screen purple-gradient flex items-center justify-center p-4">
-        <div class="glass-login-card w-full max-w-[400px] rounded-[28px] shadow-2xl px-6 py-8 sm:px-7 sm:py-9">
-            <div class="text-center mb-6">
-                <div class="w-16 h-16 mx-auto rounded-2xl gold-gradient flex items-center justify-center shadow-lg mb-4">
-                    <i class="fa-solid fa-scissors text-2xl text-purple-950"></i>
-                </div>
-                <h1 class="text-2xl font-extrabold text-white tracking-tight">Al Qaasimi tailor Pro</h1>
-                <p class="text-[11px] font-bold text-amber-300 tracking-[0.2em] uppercase mt-1">WOMEN'S TAILOR PRO</p>
-            </div>
+  <!-- Toast -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[120] hidden max-w-[92vw] px-4 py-2.5 rounded-2xl bg-purple-950 text-amber-300 text-xs font-bold shadow-xl border border-amber-400/30"></div>
 
-            <h2 class="text-center text-white font-extrabold text-sm mb-4" data-i18n="login_title">Dooro Akoonkaaga</h2>
+  <!-- Modal -->
+  <div id="modal-root" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/60 p-3 backdrop-blur-sm" onclick="if(event.target===this) closeModal()">
+    <div class="bg-white w-full max-w-md max-h-[90vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-purple-100">
+      <div class="px-5 py-3.5 bg-purple-950 text-white flex items-center justify-between shrink-0">
+        <h3 id="modal-title" class="font-extrabold text-sm text-amber-300 truncate pr-2">Faahfaahin</h3>
+        <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-lg font-bold leading-none shrink-0" aria-label="Xir">&times;</button>
+      </div>
+      <div id="modal-body" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
+    </div>
+  </div>
 
-            <form id="login-form" class="space-y-4">
+  <!-- Login Screen -->
+  <div id="login-screen" class="min-h-screen purple-bg flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white/10 backdrop-blur-md border border-amber-300/30 rounded-3xl p-6 shadow-2xl space-y-5 text-white">
+      <div class="text-center space-y-2">
+        <div class="w-20 h-20 mx-auto rounded-3xl bg-purple-950/90 border-2 border-amber-400 flex items-center justify-center shadow-lg">
+          <span class="text-3xl font-black gold-text">AQ</span>
+        </div>
+        <h1 class="text-2xl font-black tracking-tight gold-text">Al Qaasimi tailor Pro</h1>
+        <p class="text-xs text-purple-200">Women's Fashion & Tailoring Management</p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 bg-black/20 p-1 rounded-2xl">
+        <button id="role-btn-admin" onclick="selectLoginRole('admin')" class="py-2 rounded-xl text-xs font-extrabold gold-btn shadow">Main Admin</button>
+        <button id="role-btn-employee" onclick="selectLoginRole('employee')" class="py-2 rounded-xl text-xs font-bold text-purple-200">Shaqaale</button>
+      </div>
+
+      <form onsubmit="handleLogin(event)" class="space-y-3">
+        <div id="login-emp-wrap" class="hidden space-y-2">
+          <label class="block text-[11px] font-bold text-amber-200">Dooro Shaqaalaha</label>
+          <select id="login-emp-id" class="w-full rounded-xl bg-white text-purple-950 p-3 text-xs font-bold outline-none"></select>
+        </div>
+        <div id="login-pin-wrap" class="hidden space-y-2">
+          <label class="block text-[11px] font-bold text-amber-200">PIN-ka Shaqaalaha</label>
+          <input id="login-pin" type="password" inputmode="numeric" placeholder="Geli PIN-kaaga" class="w-full rounded-xl bg-white text-purple-950 p-3 text-xs font-bold outline-none" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-2xl font-extrabold text-sm gold-btn shadow-lg active:scale-[0.99] transition">
+          Gal App-ka
+        </button>
+      </form>
+      <p id="login-sync-note" class="text-center text-[11px] text-purple-200/90">Xogta: Diyaar</p>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col max-w-2xl mx-auto bg-slate-50 shadow-xl">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-40 purple-bg text-white px-4 py-3 shadow-md">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h1 class="text-base font-black gold-text truncate">Al Qaasimi tailor Pro</h1>
+          <p id="header-user" class="text-[11px] text-purple-200 truncate">Main Admin</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span id="sync-badge" class="px-2 py-1 rounded-full text-[10px] font-bold bg-white/15 text-amber-200">Sync: Local</span>
+          <button onclick="manualSync()" title="Sync Supabase" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-sm font-bold">↻</button>
+          <button onclick="logout()" class="px-2.5 py-1 rounded-full bg-rose-500/80 hover:bg-rose-500 text-[10px] font-bold">Ka Bax</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main View -->
+    <main id="app-main" class="flex-1 p-3.5 pb-24 space-y-4"></main>
+
+    <!-- Bottom Navigation -->
+    <nav id="bottom-nav" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white border-t border-slate-200 z-40 px-1 py-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]"></nav>
+  </div>
+
+  <script>
+    // ==================== CONFIG ====================
+    const DB_KEY = 'al_qaasimi_pro_persistent_v2';
+    const BACKUP_KEY = 'al_qaasimi_pro_persistent_v2_backup';
+    const SUPABASE_URL = 'https://YOUR_PROJECT.supabase.co';
+    const SUPABASE_ANON_KEY = 'YOUR_ANON_KEY';
+    const SUPABASE_TABLE = 'app_state';
+    const SUPABASE_ROW_ID = 'al_qaasimi_main';
+    const PAYMENT_METHODS = ['EVC Plus', 'eDhab', 'Waafi'];
+
+    let supabaseClient = null;
+    if (window.supabase && !SUPABASE_URL.includes('YOUR_PROJECT')) {
+      try {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      } catch (e) {}
+    }
+
+    let currentRole = 'admin';
+    let currentEmployeeId = null;
+    let currentTab = 'dashboard';
+    let isSyncing = false;
+    let pendingPush = false;
+    let searchQuery = '';
+    let orderFilter = 'all';
+
+    function defaultDB() {
+      return {
+        settings: {
+          shopName: 'Al Qaasimi tailor Pro',
+          currency: '$'
+        },
+        customers: [],
+        employees: [],
+        orders: [],
+        payments: [],
+        expenses: [],
+        deletedIds: {
+          customers: [],
+          employees: [],
+          orders: [],
+          payments: [],
+          expenses: []
+        },
+        updatedAt: Date.now()
+      };
+    }
+
+    let db = loadDB();
+
+    // ==================== HELPERS ====================
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function val(id) {
+      const el = document.getElementById(id);
+      return el ? el.value.trim() : '';
+    }
+
+    function money(n) {
+      const num = Number(n || 0);
+      return `$${num.toFixed(2)}`;
+    }
+
+    function todayISO() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+    }
+
+    function openModal(title, html) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = html;
+      const root = document.getElementById('modal-root');
+      root.classList.remove('hidden');
+      root.classList.add('flex');
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      root.classList.add('hidden');
+      root.classList.remove('flex');
+    }
+
+    function setSyncBadge(text, cls) {
+      const b = document.getElementById('sync-badge');
+      if (b) {
+        b.textContent = text;
+        b.className = `px-2 py-1 rounded-full text-[10px] font-bold ${cls}`;
+      }
+      const n = document.getElementById('login-sync-note');
+      if (n) n.textContent = text;
+    }
+
+    // ==================== STORAGE & SYNC ====================
+    function ensureDBShape(obj) {
+      const d = defaultDB();
+      if (!obj || typeof obj !== 'object') return d;
+      return {
+        ...d,
+        ...obj,
+        settings: { ...d.settings, ...(obj.settings || {}) },
+        customers: Array.isArray(obj.customers) ? obj.customers : [],
+        employees: Array.isArray(obj.employees) ? obj.employees : [],
+        orders: Array.isArray(obj.orders) ? obj.orders : [],
+        payments: Array.isArray(obj.payments) ? obj.payments : [],
+        expenses: Array.isArray(obj.expenses) ? obj.expenses : [],
+        deletedIds: { ...d.deletedIds, ...(obj.deletedIds || {}) }
+      };
+    }
+
+    function loadDB() {
+      try {
+        const raw = localStorage.getItem(DB_KEY);
+        if (raw) return ensureDBShape(JSON.parse(raw));
+        const bk = localStorage.getItem(BACKUP_KEY);
+        if (bk) return ensureDBShape(JSON.parse(bk));
+      } catch (e) {}
+      return defaultDB();
+    }
+
+    function markDeleted(col, id) {
+      if (!db.deletedIds) db.deletedIds = defaultDB().deletedIds;
+      if (!Array.isArray(db.deletedIds[col])) db.deletedIds[col] = [];
+      if (!db.deletedIds[col].includes(id)) db.deletedIds[col].push(id);
+    }
+
+    function unmarkDeleted(col, id) {
+      if (db.deletedIds && Array.isArray(db.deletedIds[col])) {
+        db.deletedIds[col] = db.deletedIds[col].filter(x => x !== id);
+      }
+    }
+
+    function saveDB() {
+      db.updatedAt = Date.now();
+      try {
+        const json = JSON.stringify(db);
+        localStorage.setItem(DB_KEY, json);
+        localStorage.setItem(BACKUP_KEY, json);
+      } catch (e) {
+        showToast('Xogtu way weynaatay (sawirrada yaree)');
+      }
+      pushToSupabase();
+    }
+
+    function mergeById(localArr, remoteArr, deletedArr) {
+      const del = new Set(deletedArr || []);
+      const map = new Map();
+      (remoteArr || []).forEach(item => {
+        if (item && item.id && !del.has(item.id)) map.set(item.id, item);
+      });
+      (localArr || []).forEach(item => {
+        if (!item || !item.id || del.has(item.id)) return;
+        const prev = map.get(item.id);
+        if (!prev || Number(item.updatedAt || 0) >= Number(prev.updatedAt || 0)) {
+          map.set(item.id, item);
+        }
+      });
+      return Array.from(map.values());
+    }
+
+    async function pushToSupabase() {
+      if (!supabaseClient) {
+        setSyncBadge('Sync: Local', 'bg-white/15 text-amber-200');
+        return;
+      }
+      if (isSyncing) {
+        pendingPush = true;
+        setSyncBadge('Sync: Pending', 'bg-amber-400 text-purple-950');
+        return;
+      }
+      isSyncing = true;
+      setSyncBadge('Sync: Saving...', 'bg-amber-300 text-purple-950');
+      try {
+        const { error } = await supabaseClient
+          .from(SUPABASE_TABLE)
+          .upsert({ id: SUPABASE_ROW_ID, data: db, updated_at: new Date().toISOString() });
+        if (error) throw error;
+        setSyncBadge('Sync: Live', 'bg-emerald-400 text-purple-950');
+      } catch (e) {
+        setSyncBadge('Sync: Pending', 'bg-amber-400 text-purple-950');
+      } finally {
+        isSyncing = false;
+        if (pendingPush) {
+          pendingPush = false;
+          pushToSupabase();
+        }
+      }
+    }
+
+    async function pullFromSupabase() {
+      if (!supabaseClient || isSyncing) return;
+      isSyncing = true;
+      try {
+        const { data, error } = await supabaseClient
+          .from(SUPABASE_TABLE)
+          .select('data')
+          .eq('id', SUPABASE_ROW_ID)
+          .single();
+        if (error || !data || !data.data) {
+          isSyncing = false;
+          return;
+        }
+        const remote = ensureDBShape(data.data);
+        const del = {};
+        Object.keys(db.deletedIds).forEach(k => {
+          del[k] = Array.from(new Set([...(db.deletedIds[k] || []), ...(remote.deletedIds[k] || [])]));
+        });
+        db.deletedIds = del;
+        ['customers', 'employees', 'orders', 'payments', 'expenses'].forEach(col => {
+          db[col] = mergeById(db[col], remote[col], del[col]);
+        });
+        localStorage.setItem(DB_KEY, JSON.stringify(db));
+        localStorage.setItem(BACKUP_KEY, JSON.stringify(db));
+        setSyncBadge('Sync: Live', 'bg-emerald-400 text-purple-950');
+        renderCurrent();
+      } catch (e) {
+        setSyncBadge('Sync: Local', 'bg-white/15 text-amber-200');
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    async function manualSync() {
+      await pullFromSupabase();
+      await pushToSupabase();
+      showToast('Sync waa la dhammeeyey');
+    }
+
+    // ==================== ORDER & PAYMENT LOGIC ====================
+    function generateNextOrderId() {
+      let maxNum = 0;
+      const allIds = [
+        ...(db.orders || []).map(o => o.id),
+        ...((db.deletedIds && db.deletedIds.orders) || [])
+      ];
+      allIds.forEach(id => {
+        const m = String(id || '').match(/(\d+)/);
+        if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+      });
+      const next = maxNum + 1;
+      const padded = next < 100 ? String(next).padStart(2, '0') : String(next);
+      return `AQ-${padded}`;
+    }
+
+    function orderPaidTotal(o) {
+      if (!o) return 0;
+      const pays = (db.payments || []).filter(p => p.orderId === o.id);
+      if (pays.length > 0) {
+        return pays.reduce((s, p) => s + Number(p.amount || 0), 0);
+      }
+      return Number(o.deposit || 0);
+    }
+
+    function orderBalance(o) {
+      if (!o) return 0;
+      return Math.max(0, Number(o.price || 0) - orderPaidTotal(o));
+    }
+
+    function statusBadge(status) {
+      const map = {
+        'Assigned': 'bg-slate-100 text-slate-700',
+        'In Progress': 'bg-blue-100 text-blue-800',
+        'Pending Approval': 'bg-amber-100 text-amber-900',
+        'Approved / Completed': 'bg-emerald-100 text-emerald-800',
+        'Picked Up / Delivered': 'bg-purple-100 text-purple-900'
+      };
+      return `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${map[status] || 'bg-slate-100 text-slate-700'}">${esc(status)}</span>`;
+    }
+
+    // ==================== LOGIN ====================
+    function selectLoginRole(role) {
+      currentRole = role;
+      const aBtn = document.getElementById('role-btn-admin');
+      const eBtn = document.getElementById('role-btn-employee');
+      const empWrap = document.getElementById('login-emp-wrap');
+      const pinWrap = document.getElementById('login-pin-wrap');
+
+      if (role === 'admin') {
+        aBtn.className = 'py-2 rounded-xl text-xs font-extrabold gold-btn shadow';
+        eBtn.className = 'py-2 rounded-xl text-xs font-bold text-purple-200';
+        empWrap.classList.add('hidden');
+        pinWrap.classList.add('hidden');
+      } else {
+        eBtn.className = 'py-2 rounded-xl text-xs font-extrabold gold-btn shadow';
+        aBtn.className = 'py-2 rounded-xl text-xs font-bold text-purple-200';
+        empWrap.classList.remove('hidden');
+        pinWrap.classList.remove('hidden');
+        const sel = document.getElementById('login-emp-id');
+        if (db.employees.length === 0) {
+          sel.innerHTML = `<option value="">Shaqaale weli lama darin</option>`;
+        } else {
+          sel.innerHTML = db.employees.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
+        }
+      }
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      if (currentRole === 'admin') {
+        currentEmployeeId = null;
+        document.getElementById('header-user').textContent = 'Main Admin';
+        currentTab = 'dashboard';
+      } else {
+        const empId = val('login-emp-id');
+        const pin = val('login-pin');
+        const emp = db.employees.find(x => x.id === empId);
+        if (!emp) {
+          showToast('Dooro shaqaale sax ah');
+          return;
+        }
+        if (String(emp.pin || '') !== pin) {
+          showToast('PIN-ka shaqaaluhu waa khalad');
+          return;
+        }
+        currentEmployeeId = emp.id;
+        document.getElementById('header-user').textContent = `Shaqaale: ${emp.name}`;
+        currentTab = 'orders';
+      }
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+      renderBottomNav();
+      navigate(currentTab);
+    }
+
+    function logout() {
+      currentEmployeeId = null;
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+    }
+
+    // ==================== NAVIGATION ====================
+    function renderBottomNav() {
+      const nav = document.getElementById('bottom-nav');
+      const items = currentRole === 'admin'
+        ? [
+            { id: 'dashboard', label: 'Hoyga', icon: '⌂' },
+            { id: 'orders', label: 'Dalab', icon: '✂' },
+            { id: 'customers', label: 'Macmiil', icon: '☺' },
+            { id: 'payments', label: 'Lacag', icon: '$' },
+            { id: 'more', label: 'Kale', icon: '☰' }
+          ]
+        : [
+            { id: 'orders', label: 'Dalabaadkayga', icon: '✂' }
+          ];
+      nav.innerHTML = `<div class="grid ${currentRole === 'admin' ? 'grid-cols-5' : 'grid-cols-1'} gap-1">` +
+        items.map(it => {
+          const active = currentTab === it.id;
+          return `<button onclick="navigate('${it.id}')" class="flex flex-col items-center justify-center py-1 rounded-xl transition ${active ? 'text-purple-950 bg-amber-100 font-extrabold' : 'text-slate-500 font-semibold'}">
+            <span class="text-sm leading-none">${it.icon}</span>
+            <span class="text-[10px] mt-0.5">${it.label}</span>
+          </button>`;
+        }).join('') + `</div>`;
+    }
+
+    function navigate(tab) {
+      currentTab = tab;
+      renderBottomNav();
+      renderCurrent();
+    }
+
+    function renderCurrent() {
+      if (currentRole === 'employee' && currentTab !== 'orders') {
+        currentTab = 'orders';
+      }
+      const main = document.getElementById('app-main');
+      if (currentTab === 'dashboard') main.innerHTML = viewDashboard();
+      else if (currentTab === 'orders') main.innerHTML = viewOrders();
+      else if (currentTab === 'customers') main.innerHTML = viewCustomers();
+      else if (currentTab === 'payments') main.innerHTML = viewPayments();
+      else if (currentTab === 'more') main.innerHTML = viewMore();
+      else if (currentTab === 'employees') main.innerHTML = viewEmployees();
+      else if (currentTab === 'expenses') main.innerHTML = viewExpenses();
+      else if (currentTab === 'settings') main.innerHTML = viewSettings();
+    }
+
+    // ==================== VIEWS ====================
+    function viewDashboard() {
+      const revenue = (db.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0);
+      const expenses = (db.expenses || []).reduce((s, e) => s + Number(e.amount || 0), 0);
+      const net = revenue - expenses;
+      const due = (db.orders || []).reduce((s, o) => s + orderBalance(o), 0);
+      const pendingApprovals = (db.orders || []).filter(o => o.status === 'Pending Approval');
+
+      return `
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-purple-950 text-white rounded-3xl p-4 shadow">
+            <p class="text-[11px] text-purple-200 font-semibold">Dakhliga (Revenue)</p>
+            <p class="text-xl font-black text-amber-300 mt-1">${money(revenue)}</p>
+          </div>
+          <div class="bg-white rounded-3xl p-4 shadow border border-purple-100">
+            <p class="text-[11px] text-slate-500 font-semibold">Lacagta Maqan (Due)</p>
+            <p class="text-xl font-black text-rose-600 mt-1">${money(due)}</p>
+          </div>
+          <div class="bg-white rounded-3xl p-4 shadow border border-purple-100">
+            <p class="text-[11px] text-slate-500 font-semibold">Kharashaadka</p>
+            <p class="text-xl font-black text-slate-800 mt-1">${money(expenses)}</p>
+          </div>
+          <div class="bg-white rounded-3xl p-4 shadow border border-purple-100">
+            <p class="text-[11px] text-slate-500 font-semibold">Faa'iidada (Net)</p>
+            <p class="text-xl font-black ${net >= 0 ? 'text-emerald-600' : 'text-rose-600'} mt-1">${money(net)}</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="openNewOrderModal()" class="py-3 rounded-2xl gold-btn font-extrabold text-xs shadow">+ Dalab Cusub</button>
+          <button onclick="openNewCustomerModal()" class="py-3 rounded-2xl bg-purple-950 text-white font-extrabold text-xs shadow">+ Macmiil Cusub</button>
+        </div>
+
+        ${pendingApprovals.length > 0 ? `
+          <div class="bg-amber-50 border border-amber-200 rounded-3xl p-3.5 space-y-2">
+            <p class="text-xs font-extrabold text-amber-900">Dalabaad Sugaya Ogolaansho (${pendingApprovals.length})</p>
+            ${pendingApprovals.map(o => `
+              <div onclick="openOrderDetail('${o.id}')" class="bg-white p-3 rounded-2xl flex items-center justify-between cursor-pointer shadow-sm">
                 <div>
-                    <label class="block text-xs font-semibold text-purple-100 mb-1.5" data-i18n="user">Isticmaale</label>
-                    <select id="login-user" class="login-input w-full px-4 py-3 rounded-xl text-sm font-semibold"></select>
+                  <p class="text-xs font-extrabold text-purple-950">${esc(o.id)} — ${esc(o.customerName)}</p>
+                  <p class="text-[11px] text-slate-500">${esc(o.garmentType)}</p>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-purple-100 mb-1.5">PIN Code</label>
-                    <input type="password" id="login-pin" inputmode="numeric" maxlength="6" placeholder="••••" required class="login-input w-full px-4 py-3 rounded-xl text-sm font-bold tracking-[0.35em] text-center placeholder:text-purple-200/50">
-                </div>
-                <p id="login-error" class="text-xs text-rose-300 font-semibold text-center hidden"></p>
-                <button type="submit" class="w-full gold-gradient text-purple-950 font-extrabold py-3.5 rounded-xl shadow-lg hover:brightness-105 active:scale-[0.99] transition text-base mt-1">
-                    <span data-i18n="sign_in">Gal</span>
-                </button>
-            </form>
+                <span class="px-2 py-1 rounded-xl bg-amber-100 text-amber-900 text-[10px] font-bold">Fiiri</span>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      `;
+    }
 
-            <div class="mt-5 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-purple-200/80">
-                <span>Live Cloud Sync</span>
-                <button type="button" onclick="toggleLanguage()" class="font-bold text-amber-300 hover:underline">
-                    <i class="fa-solid fa-globe mr-1"></i><span id="lang-toggle-label">English</span>
-                </button>
-            </div>
-        </div>
-    </div>
+    function viewOrders() {
+      let list = [...(db.orders || [])].reverse();
+      if (currentRole === 'employee') {
+        list = list.filter(o => o.assignedTo === currentEmployeeId);
+      }
+      if (orderFilter !== 'all') {
+        list = list.filter(o => o.status === orderFilter);
+      }
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        list = list.filter(o =>
+          String(o.id || '').toLowerCase().includes(q) ||
+          String(o.customerName || '').toLowerCase().includes(q) ||
+          String(o.garmentType || '').toLowerCase().includes(q)
+        );
+      }
 
-    <!-- MAIN APP SHELL -->
-    <div id="app-shell" class="hidden min-h-screen flex flex-col">
-        <header class="no-print purple-gradient text-white sticky top-0 z-40 shadow-lg">
-            <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-col gap-1.5">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <button onclick="toggleSidebar()" class="lg:hidden w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center hover:bg-white/20 shrink-0">
-                            <i class="fa-solid fa-bars text-base"></i>
-                        </button>
-                        <div class="w-9 h-9 rounded-xl gold-gradient flex items-center justify-center shrink-0 shadow">
-                            <i class="fa-solid fa-scissors text-purple-950 text-sm"></i>
-                        </div>
-                        <div class="min-w-0">
-                            <h1 class="text-xs sm:text-base font-extrabold leading-tight truncate">Al Qaasimi tailor Pro</h1>
-                            <p id="header-user-badge" class="text-[10px] text-amber-300 font-semibold truncate"></p>
-                        </div>
-                    </div>
-
-                    <div class="flex items-center gap-1 sm:gap-2 shrink-0">
-                        <span id="sync-status-badge" onclick="forceSyncNow()" class="hidden sm:inline-flex cursor-pointer text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/15 text-emerald-200 border border-white/15 whitespace-nowrap">Sync: Local</span>
-                        <button onclick="openNotificationsModal()" class="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0" title="Ogeysiisyada & Xasuusinta">
-                            <i class="fa-solid fa-bell text-xs sm:text-sm text-amber-300"></i>
-                            <span id="notif-badge" class="hidden absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-extrabold flex items-center justify-center">0</span>
-                        </button>
-                        <button onclick="forceSyncNow()" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0" title="Refresh & Sync">
-                            <i id="sync-spin-icon" class="fa-solid fa-rotate text-xs sm:text-sm"></i>
-                        </button>
-                        <button onclick="toggleLanguage()" class="px-2 sm:px-2.5 h-8 sm:h-9 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] sm:text-xs font-bold shrink-0" id="header-lang-btn">EN</button>
-                        <button onclick="logout()" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 flex items-center justify-center shrink-0" title="Logout">
-                            <i class="fa-solid fa-right-from-bracket text-xs sm:text-sm"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="flex sm:hidden items-center justify-between text-[10px] px-1 pt-0.5 border-t border-white/10">
-                    <span id="sync-status-badge-mobile" onclick="forceSyncNow()" class="cursor-pointer font-bold text-amber-200">Sync: Local</span>
-                    <span class="text-purple-200/80">Tap sync to refresh</span>
-                </div>
-            </div>
-        </header>
-
-        <div class="flex-1 flex max-w-7xl w-full mx-auto relative">
-            <div id="sidebar-backdrop" onclick="toggleSidebar()" class="no-print fixed inset-0 bg-black/50 z-40 hidden lg:hidden"></div>
-
-            <aside id="sidebar" class="no-print fixed lg:static inset-y-0 left-0 z-50 w-64 bg-white border-r border-purple-100 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 flex flex-col shrink-0">
-                <div class="p-4 border-b border-purple-100 flex items-center justify-between lg:hidden">
-                    <span class="font-extrabold text-purple-950 text-sm">Menu</span>
-                    <button onclick="toggleSidebar()" class="text-slate-500"><i class="fa-solid fa-xmark text-lg"></i></button>
-                </div>
-                <nav id="sidebar-nav" class="flex-1 p-3 space-y-1 overflow-y-auto"></nav>
-                <div class="p-3 border-t border-purple-100">
-                    <div class="bg-purple-50 rounded-2xl p-3 text-[11px] text-purple-900">
-                        <p class="font-bold">Live Cloud Sync</p>
-                        <p class="text-purple-700/80 mt-0.5">Queued Realtime Active</p>
-                    </div>
-                </div>
-            </aside>
-
-            <main id="main-content" class="flex-1 p-3 sm:p-6 pb-24 lg:pb-8 space-y-4 min-w-0"></main>
+      return `
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-black text-purple-950">${currentRole === 'admin' ? 'Dalabaadka' : 'Dalabaadkayga'}</h2>
+          ${currentRole === 'admin' ? `<button onclick="openNewOrderModal()" class="px-3.5 py-2 rounded-2xl gold-btn text-xs font-extrabold shadow">+ Dalab Cusub</button>` : ''}
         </div>
 
-        <nav id="bottom-nav" class="no-print lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-purple-100 shadow-2xl z-30 grid grid-cols-5 px-1 py-1.5 gap-0.5"></nav>
-    </div>
+        <input type="text" value="${esc(searchQuery)}" oninput="searchQuery=this.value; renderCurrent()" placeholder="Raadi ID, macmiil, ama dhar..." class="w-full bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs outline-none focus:border-purple-500" />
 
-    <!-- MODAL CONTAINER -->
-    <div id="modal-backdrop" class="no-print fixed inset-0 bg-black/60 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this) closeModal()">
-        <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
-            <div class="px-5 py-3.5 border-b border-purple-100 flex items-center justify-between purple-gradient text-white shrink-0">
-                <h3 id="modal-title" class="font-extrabold text-sm sm:text-base"></h3>
-                <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center" aria-label="Close">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            <div id="modal-body" class="p-5 overflow-y-auto space-y-4 flex-1"></div>
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          ${['all', 'Assigned', 'In Progress', 'Pending Approval', 'Approved / Completed', 'Picked Up / Delivered'].map(st => `
+            <button onclick="orderFilter='${st}'; renderCurrent()" class="shrink-0 px-3 py-1.5 rounded-full text-[10px] font-bold ${orderFilter === st ? 'bg-purple-950 text-amber-300' : 'bg-white text-slate-600 border'}">
+              ${st === 'all' ? 'Dhammaan' : st}
+            </button>
+          `).join('')}
         </div>
-    </div>
 
-    <!-- TOAST -->
-    <div id="toast" class="no-print fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[60] bg-purple-950 text-amber-300 border border-amber-400/40 px-4 py-2.5 rounded-full text-xs font-bold shadow-2xl hidden"></div>
+        <div class="space-y-2.5">
+          ${list.length === 0 ? `<div class="bg-white rounded-3xl p-6 text-center text-xs text-slate-400">Weli dalab ma jiro.</div>` : list.map(o => {
+            const bal = orderBalance(o);
+            return `
+              <div onclick="openOrderDetail('${o.id}')" class="bg-white rounded-3xl p-3.5 shadow-sm border border-slate-100 cursor-pointer hover:border-purple-200 transition flex items-center gap-3">
+                ${o.garmentPhoto ? `<img src="${o.garmentPhoto}" class="w-14 h-14 rounded-2xl object-cover shrink-0 border" />` : `<div class="w-14 h-14 rounded-2xl bg-purple-50 text-purple-900 font-black text-xs flex items-center justify-center shrink-0">${esc(o.id)}</div>`}
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="font-extrabold text-xs text-purple-950 truncate">${esc(o.id)} — ${esc(o.customerName)} ${o.urgent ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px]">URGENT</span>' : ''}</p>
+                    ${statusBadge(o.status)}
+                  </div>
+                  <p class="text-[11px] text-slate-500 truncate">${esc(o.garmentType)} • Due: ${esc(o.dueDate || '-')}</p>
+                  ${currentRole === 'admin' ? `
+                    <div class="flex items-center gap-3 text-[11px] font-bold">
+                      <span class="text-purple-950">Qiime: ${money(o.price)}</span>
+                      <span class="${bal > 0 ? 'text-rose-600' : 'text-emerald-600'}">${bal > 0 ? 'Harsan: ' + money(bal) : 'Paid'}</span>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
 
-    <script>
-        const SUPABASE_URL = 'https://zqizjxpdpsmklvidnmzz.supabase.co';
-        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpxaWp4cGRwc21rbHZpZG5tenoiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc3MjM1MDMwMSwiZXhwIjoyMDg3OTI2MzAxfQ.b2q1_Y4s563h6H_o0x6s3X8v8_u2p5R9q7T1w3Y5z7A';
-        let sbClient = null;
+    function viewCustomers() {
+      let list = [...(db.customers || [])].reverse();
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        list = list.filter(c => String(c.name || '').toLowerCase().includes(q) || String(c.phone || '').toLowerCase().includes(q));
+      }
+      return `
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-black text-purple-950">Macaamiisha (${list.length})</h2>
+          <button onclick="openNewCustomerModal()" class="px-3.5 py-2 rounded-2xl gold-btn text-xs font-extrabold shadow">+ Macmiil</button>
+        </div>
+
+        <input type="text" value="${esc(searchQuery)}" oninput="searchQuery=this.value; renderCurrent()" placeholder="Raadi magac ama telefoon..." class="w-full bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs outline-none focus:border-purple-500" />
+
+        <div class="space-y-2.5">
+          ${list.length === 0 ? `<div class="bg-white rounded-3xl p-6 text-center text-xs text-slate-400">Weli macmiil lama diiwaangelin.</div>` : list.map(c => `
+            <div class="bg-white rounded-3xl p-3.5 shadow-sm border border-slate-100">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="font-extrabold text-sm text-purple-950 truncate">${esc(c.name)}</p>
+                  <p class="text-[11px] text-slate-500">${esc(c.phone || 'Telefoon ma leh')}${c.address ? ' • ' + esc(c.address) : ''}</p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="openEditCustomerModal('${c.id}')" class="px-2.5 py-1.5 rounded-xl bg-amber-100 text-amber-900 text-[11px] font-bold hover:bg-amber-200 transition">Edit</button>
+                  <button onclick="openDeleteCustomerModal('${c.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-100 text-rose-700 text-[11px] font-bold hover:bg-rose-200 transition">Tirtir</button>
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function viewPayments() {
+      const total = (db.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0);
+      const list = [...(db.payments || [])].reverse();
+      return `
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-black text-purple-950">Lacagaha</h2>
+            <p class="text-[11px] text-emerald-700 font-bold">Wadarta La Qabtay: ${money(total)}</p>
+          </div>
+          <button onclick="openRecordPaymentModal()" class="px-3.5 py-2 rounded-2xl gold-btn text-xs font-extrabold shadow">+ Qor Lacag</button>
+        </div>
+
+        <div class="space-y-2">
+          ${list.length === 0 ? `<div class="bg-white rounded-3xl p-6 text-center text-xs text-slate-400">Weli lacag lama diiwaangelin.</div>` : list.map(p => `
+            <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 flex items-center justify-between">
+              <div>
+                <p class="text-xs font-extrabold text-purple-950">${esc(p.orderId)} — ${esc(p.customerName)}</p>
+                <p class="text-[11px] text-slate-500">${esc(p.method)} • ${esc(p.date)}</p>
+              </div>
+              <p class="text-sm font-black text-emerald-600">${money(p.amount)}</p>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function viewMore() {
+      return `
+        <h2 class="text-base font-black text-purple-950">Qaybaha Kale</h2>
+        <div class="grid grid-cols-2 gap-3">
+          <button onclick="navigate('employees')" class="bg-white p-4 rounded-3xl shadow-sm border border-purple-100 text-left space-y-1">
+            <p class="text-lg">👥</p>
+            <p class="text-xs font-extrabold text-purple-950">Shaqaalaha</p>
+            <p class="text-[10px] text-slate-500">${db.employees.length} shaqaale</p>
+          </button>
+          <button onclick="navigate('expenses')" class="bg-white p-4 rounded-3xl shadow-sm border border-purple-100 text-left space-y-1">
+            <p class="text-lg">💸</p>
+            <p class="text-xs font-extrabold text-purple-950">Kharashaadka</p>
+            <p class="text-[10px] text-slate-500">${db.expenses.length} diiwaan</p>
+          </button>
+          <button onclick="navigate('settings')" class="bg-white p-4 rounded-3xl shadow-sm border border-purple-100 text-left space-y-1">
+            <p class="text-lg">⚙️</p>
+            <p class="text-xs font-extrabold text-purple-950">Settings & Backup</p>
+            <p class="text-[10px] text-slate-500">Export / Restore JSON</p>
+          </button>
+        </div>
+      `;
+    }
+
+    function viewEmployees() {
+      return `
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-black text-purple-950">Shaqaalaha</h2>
+          <button onclick="openNewEmployeeModal()" class="px-3.5 py-2 rounded-2xl gold-btn text-xs font-extrabold shadow">+ Shaqaale</button>
+        </div>
+        <div class="space-y-2">
+          ${db.employees.length === 0 ? `<div class="bg-white rounded-3xl p-6 text-center text-xs text-slate-400">Weli shaqaale lama darin.</div>` : db.employees.map(emp => `
+            <div class="bg-white rounded-2xl p-3.5 shadow-sm border flex items-center justify-between">
+              <div>
+                <p class="text-xs font-extrabold text-purple-950">${esc(emp.name)}</p>
+                <p class="text-[11px] text-slate-500">${esc(emp.role || 'Tailor')} • PIN: ${esc(emp.pin)}</p>
+              </div>
+              <button onclick="deleteEmployee('${emp.id}')" class="px-2.5 py-1 rounded-xl bg-rose-100 text-rose-700 text-[10px] font-bold">Tirtir</button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function viewExpenses() {
+      const total = (db.expenses || []).reduce((s, e) => s + Number(e.amount || 0), 0);
+      return `
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-black text-purple-950">Kharashaadka</h2>
+            <p class="text-[11px] text-rose-600 font-bold">Wadarta: ${money(total)}</p>
+          </div>
+          <button onclick="openNewExpenseModal()" class="px-3.5 py-2 rounded-2xl gold-btn text-xs font-extrabold shadow">+ Kharash</button>
+        </div>
+        <div class="space-y-2">
+          ${db.expenses.length === 0 ? `<div class="bg-white rounded-3xl p-6 text-center text-xs text-slate-400">Weli kharash lama qorin.</div>` : [...db.expenses].reverse().map(ex => `
+            <div class="bg-white rounded-2xl p-3.5 shadow-sm border flex items-center justify-between">
+              <div>
+                <p class="text-xs font-extrabold text-purple-950">${esc(ex.category)} — ${esc(ex.note)}</p>
+                <p class="text-[11px] text-slate-500">${esc(ex.date)}</p>
+              </div>
+              <p class="text-sm font-black text-rose-600">${money(ex.amount)}</p>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function viewSettings() {
+      return `
+        <h2 class="text-base font-black text-purple-950">Settings & Backup</h2>
+        <div class="bg-white rounded-3xl p-4 shadow-sm border border-purple-100 space-y-3">
+          <p class="text-xs font-bold text-slate-700">Export / Restore Xogta (JSON)</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="exportJSON()" class="py-2.5 rounded-2xl bg-purple-950 text-amber-300 text-xs font-extrabold">Export JSON</button>
+            <label class="py-2.5 rounded-2xl bg-amber-100 text-amber-900 text-xs font-extrabold text-center cursor-pointer">
+              Restore JSON
+              <input type="file" accept=".json,application/json" onchange="importJSON(event)" class="hidden" />
+            </label>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== MODALS & ACTIONS ====================
+    function openNewCustomerModal() {
+      openModal('Macmiil Cusub', `
+        <form onsubmit="saveNewCustomer(event)" class="space-y-3">
+          <div>
+            <label class="block font-bold text-purple-950 mb-1">Magaca Macmiilka</label>
+            <input id="nc-name" type="text" required class="w-full border rounded-xl p-2.5" />
+          </div>
+          <div>
+            <label class="block font-bold text-purple-950 mb-1">Telefoonka</label>
+            <input id="nc-phone" type="tel" placeholder="061..." class="w-full border rounded-xl p-2.5" />
+          </div>
+          <div>
+            <label class="block font-bold text-purple-950 mb-1">Cinwaanka (Optional)</label>
+            <input id="nc-address" type="text" class="w-full border rounded-xl p-2.5" />
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-purple-950 text-amber-300 font-extrabold">Kaydi Macmiilka</button>
+        </form>
+      `);
+    }
+
+    function saveNewCustomer(e) {
+      e.preventDefault();
+      db.customers.push({
+        id: 'C-' + Date.now(),
+        name: val('nc-name'),
+        phone: val('nc-phone'),
+        address: val('nc-address'),
+        updatedAt: Date.now()
+      });
+      saveDB();
+      closeModal();
+      navigate('customers');
+      showToast('Macmiilka waa la kaydiyey!');
+    }
+
+    function openEditCustomerModal(customerId) {
+      const c = db.customers.find(x => x.id === customerId);
+      if (!c) return;
+      openModal('Wax Ka Beddel Macmiil', `
+        <form onsubmit="saveEditedCustomer(event, '${c.id}')" class="space-y-3 text-xs">
+          <div>
+            <label class="block font-bold text-purple-950 mb-1">Magaca Macmiilka</label>
+            <input id="ec-name" type="text" required value="${esc(c.name)}" class="w-full border rounded-xl p-2.5">
+          </div>
+          <div>
+            <label class="block font-bold text-purple-950 mb-1">Telefoonka</label>
+            <input id="ec-phone" type="tel" value="${esc(c.phone || '')}" placeholder="061..." class="w-full border rounded-xl p-2.5">
+          </div>
+          <div>
+            <label class="block font-bold text-purple-950 mb-1">Cinwaanka / Qoraal (Optional)</label>
+            <input id="ec-notes" type="text" value="${esc(c.address || c.notes || '')}" placeholder="Degmada / Faahfaahin" class="w-full border rounded-xl p-2.5">
+          </div>
+          <button type="submit" class="w-full bg-purple-950 text-amber-300 font-extrabold py-2.5 rounded-xl shadow">
+            Kaydi Isbeddelka
+          </button>
+        </form>
+      `);
+    }
+
+    function saveEditedCustomer(e, customerId) {
+      e.preventDefault();
+      const c = db.customers.find(x => x.id === customerId);
+      if (!c) return;
+      c.name = val('ec-name');
+      c.phone = val('ec-phone');
+      c.address = val('ec-notes');
+      c.updatedAt = Date.now();
+      (db.payments || []).forEach(p => {
+        if (p.customerId === customerId) p.customerName = c.name;
+      });
+      (db.orders || []).forEach(o => {
+        if (o.customerId === customerId) {
+          o.customerName = c.name;
+          o.customerPhone = c.phone;
+        }
+      });
+      saveDB();
+      closeModal();
+      navigate('customers');
+      showToast('Xogta macmiilka waa la cusboonaysiiyey!');
+    }
+
+    function openDeleteCustomerModal(customerId) {
+      const c = db.customers.find(x => x.id === customerId);
+      if (!c) return;
+      const orderCount = (db.orders || []).filter(o => o.customerId === customerId).length;
+      openModal('Tirtir Macmiilka', `
+        <div class="space-y-3 text-xs">
+          <p class="text-slate-700 leading-relaxed">
+            Ma hubtaa inaad gabi ahaanba tirtirto macmiilka <b class="text-purple-950">${esc(c.name)}</b>?
+          </p>
+          ${orderCount > 0 ? `<p class="text-[11px] bg-amber-50 text-amber-900 border border-amber-200 p-2.5 rounded-xl">Macmiilkan wuxuu leeyahay <b>${orderCount}</b> dalab — dalabaadkaas waxay ku sii jiri doonaan taariikhda.</p>` : ''}
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button onclick="closeModal()" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold">Ka noqo</button>
+            <button onclick="confirmDeleteCustomer('${c.id}')" class="w-full py-2.5 rounded-xl bg-rose-600 text-white font-extrabold">Haa, Tirtir</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function confirmDeleteCustomer(customerId) {
+      db.customers = (db.customers || []).filter(x => x.id !== customerId);
+      markDeleted('customers', customerId);
+      saveDB();
+      closeModal();
+      navigate('customers');
+      showToast('Macmiilka waa la tirtiray!');
+    }
+
+    function openNewOrderModal() {
+      const nextId = generateNextOrderId();
+      const custOpts = db.customers.map(c => `<option value="${c.id}">${esc(c.name)} (${esc(c.phone || '-')})</option>`).join('');
+      const empOpts = db.employees.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
+      const payOpts = PAYMENT_METHODS.map(m => `<option value="${m}">${m}</option>`).join('');
+
+      openModal(`Dalab Cusub (${nextId})`, `
+        <form onsubmit="saveNewOrder(event, '${nextId}')" class="space-y-3">
+          <div>
+            <label class="block font-bold text-purple-950 mb-1">Macmiilka</label>
+            <select id="no-customer" required class="w-full border rounded-xl p-2.5">${custOpts || '<option value="">Marka hore macmiil ku dar</option>'}</select>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-bold text-purple-950 mb-1">Nooca Dharka</label>
+              <input id="no-garment" type="text" required placeholder="Dirac, Abaya..." class="w-full border rounded-xl p-2.5" />
+            </div>
+            <div>
+              <label class="block font-bold text-purple-950 mb-1">Shaqaalaha</label>
+              <select id="no-emp" class="w-full border rounded-xl p-2.5"><option value="">-- Dooro --</option>${empOpts}</select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-bold text-purple-950 mb-1">Qiimaha ($)</label>
+              <input id="no-price" type="number" step="0.01" required placeholder="0.00" class="w-full border rounded-xl p-2.5" />
+            </div>
+            <div>
+              <label class="block font-bold text-purple-950 mb-1">Hormaris / Deposit ($)</label>
+              <input id="no-deposit" type="number" step="0.01" value="0" class="w-full border rounded-xl p-2.5" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-bold text-purple-950 mb-1">Habka Lacagta</label>
+              <select id="no-method" class="w-full border rounded-xl p-2.5">${payOpts}</select>
+            </div>
+            <div>
+              <label class="block font-bold text-purple-950 mb-1">Taariikhda Dhammaadka</label>
+              <input id="no-due" type="date" value="${todayISO()}" class="w-full border rounded-xl p-2.5" />
+            </div>
+          </div>
+          <div>
+            <label class="block font-bold text-purple-950 mb-1">Sawirka Dharka (Optional)</label>
+            <input id="no-photo" type="file" accept="image/*" class="w-full border rounded-xl p-2 text-[11px]" />
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <input id="m-chest" type="text" placeholder="Laabta" class="border rounded-xl p-2" />
+            <input id="m-waist" type="text" placeholder="Dhexda" class="border rounded-xl p-2" />
+            <input id="m-hip" type="text" placeholder="Miskaha" class="border rounded-xl p-2" />
+            <input id="m-shoulder" type="text" placeholder="Garabka" class="border rounded-xl p-2" />
+            <input id="m-sleeve" type="text" placeholder="Gacanta" class="border rounded-xl p-2" />
+            <input id="m-length" type="text" placeholder="Dhererka" class="border rounded-xl p-2" />
+          </div>
+          <div>
+            <label class="block font-bold text-purple-950 mb-1">Faahfaahin / Qoraal</label>
+            <textarea id="no-notes" rows="2" class="w-full border rounded-xl p-2.5"></textarea>
+          </div>
+          <label class="flex items-center gap-2 font-bold text-rose-700">
+            <input id="no-urgent" type="checkbox" /> Dalab Degdeg ah (URGENT)
+          </label>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-purple-950 text-amber-300 font-extrabold">Kaydi Dalabka</button>
+        </form>
+      `);
+    }
+
+    function saveNewOrder(e, orderId) {
+      e.preventDefault();
+      const custId = val('no-customer');
+      const cust = db.customers.find(c => c.id === custId);
+      if (!cust) { showToast('Marka hore macmiil dooro'); return; }
+
+      const fileInput = document.getElementById('no-photo');
+      const finalize = (photoData) => {
+        const price = Number(val('no-price') || 0);
+        const deposit = Number(val('no-deposit') || 0);
+        const method = val('no-method') || 'EVC Plus';
+        const empId = val('no-emp');
+        const emp = db.employees.find(x => x.id === empId);
+
+        unmarkDeleted('orders', orderId);
+        const order = {
+          id: orderId,
+          customerId: cust.id,
+          customerName: cust.name,
+          customerPhone: cust.phone || '',
+          garmentType: val('no-garment'),
+          assignedTo: emp ? emp.id : '',
+          assignedName: emp ? emp.name : '',
+          price,
+          deposit,
+          paymentMethod: method,
+          orderDate: todayISO(),
+          dueDate: val('no-due'),
+          status: 'Assigned',
+          urgent: document.getElementById('no-urgent').checked,
+          notes: val('no-notes'),
+          garmentPhoto: photoData || '',
+          measurements: {
+            Laabta: val('m-chest'),
+            Dhexda: val('m-waist'),
+            Miskaha: val('m-hip'),
+            Garabka: val('m-shoulder'),
+            Gacanta: val('m-sleeve'),
+            Dhererka: val('m-length')
+          },
+          updatedAt: Date.now()
+        };
+        db.orders.push(order);
+
+        if (deposit > 0) {
+          db.payments.push({
+            id: 'P-' + Date.now(),
+            orderId: order.id,
+            customerId: cust.id,
+            customerName: cust.name,
+            amount: deposit,
+            method,
+            date: todayISO(),
+            updatedAt: Date.now()
+          });
+        }
+        saveDB();
+        closeModal();
+        navigate('orders');
+        showToast(`Dalabka ${order.id} waa la kaydiyey!`);
+      };
+
+      if (fileInput && fileInput.files && fileInput.files[0]) {
+        const reader = new FileReader();
+        reader.onload = () => finalize(reader.result);
+        reader.readAsDataURL(fileInput.files[0]);
+      } else {
+        finalize('');
+      }
+    }
+
+    function openOrderDetail(orderId) {
+      const o = db.orders.find(x => x.id === orderId);
+      if (!o) return;
+      const paid = orderPaidTotal(o);
+      const bal = orderBalance(o);
+      const mEntries = Object.entries(o.measurements || {}).filter(([, v]) => v);
+      const phoneClean = String(o.customerPhone || '').replace(/\D/g, '');
+      const waMsg = encodeURIComponent(
+        `Asc ${o.customerName}, dalabkaagii (${o.id} - ${o.garmentType}) hadda wuu diyaar yahay! ` +
+        (bal > 0 ? `Lacagta harsan: ${money(bal)}. ` : `Lacagta waa la dhammeeyey. `) +
+        `Al Qaasimi tailor Pro.`
+      );
+
+      openModal('Faahfaahinta Dalabka', `
+        <div class="space-y-3">
+          ${o.garmentPhoto ? `<img src="${o.garmentPhoto}" class="w-full h-44 object-cover rounded-2xl border" />` : ''}
+          <div class="flex items-center justify-between">
+            <span class="font-black text-purple-950 text-sm">${esc(o.id)} — ${esc(o.customerName)}</span>
+            ${statusBadge(o.status)}
+          </div>
+          <div class="bg-slate-50 rounded-2xl p-3 space-y-1 text-[11px]">
+            <p><b>Telefoon:</b> ${esc(o.customerPhone || '-')}</p>
+            <p><b>Nooca Dharka:</b> ${esc(o.garmentType)}</p>
+            <p><b>Shaqaalaha:</b> ${esc(o.assignedName || 'Lama cayimin')}</p>
+            <p><b>Taariikhda Dalabka:</b> ${esc(o.orderDate || '-')}</p>
+            <p><b>Taariikhda Dhammaadka:</b> ${esc(o.dueDate || '-')}</p>
+            ${o.notes ? `<p><b>Qoraal:</b> ${esc(o.notes)}</p>` : ''}
+          </div>
+
+          ${mEntries.length > 0 ? `
+            <div class="grid grid-cols-3 gap-1.5">
+              ${mEntries.map(([k, v]) => `<div class="bg-purple-50 rounded-xl p-2 text-center"><p class="text-[10px] text-purple-700 font-bold">${esc(k)}</p><p class="text-xs font-black text-purple-950">${esc(v)}</p></div>`).join('')}
+            </div>
+          ` : ''}
+
+          ${currentRole === 'admin' ? `
+            <div class="bg-purple-50 border border-purple-100 rounded-2xl p-3 grid grid-cols-3 gap-2 text-center">
+              <div><p class="text-[10px] text-slate-500">Qiimaha</p><p class="font-black text-purple-950">${money(o.price)}</p></div>
+              <div><p class="text-[10px] text-slate-500">La Bixiyey</p><p class="font-black text-emerald-700">${money(paid)}</p></div>
+              <div><p class="text-[10px] text-slate-500">Harsan</p><p class="font-black ${bal > 0 ? 'text-rose-600' : 'text-emerald-700'}">${money(bal)}</p></div>
+            </div>
+          ` : ''}
+
+          <div class="space-y-2 pt-1">
+            ${currentRole === 'employee' && o.status === 'Assigned' ? `<button onclick="setOrderStatus('${o.id}', 'In Progress')" class="w-full py-2.5 rounded-xl bg-blue-600 text-white font-extrabold">Start Order</button>` : ''}
+            ${currentRole === 'employee' && o.status === 'In Progress' ? `<button onclick="setOrderStatus('${o.id}', 'Pending Approval')" class="w-full py-2.5 rounded-xl bg-amber-500 text-purple-950 font-extrabold">Submit for Approval</button>` : ''}
+
+            ${currentRole === 'admin' && o.status === 'Pending Approval' ? `<button onclick="setOrderStatus('${o.id}', 'Approved / Completed')" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-extrabold">Approve Order</button>` : ''}
+
+            ${currentRole === 'admin' && ['Pending Approval', 'Approved / Completed', 'Picked Up / Delivered'].includes(o.status) && phoneClean ? `
+              <a href="https://wa.me/${phoneClean}?text=${waMsg}" target="_blank" class="block text-center w-full py-2.5 rounded-xl bg-emerald-500 text-white font-extrabold">WhatsApp (Diyaar)</a>
+            ` : ''}
+
+            ${currentRole === 'admin' && bal > 0 ? `
+              <button onclick="markDeliveredAndPay('${o.id}')" class="w-full py-2.5 rounded-xl gold-btn font-extrabold">Qaatay & Bixiyey (${money(bal)})</button>
+              <button onclick="openRecordPaymentModal('${o.id}')" class="w-full py-2.5 rounded-xl bg-purple-950 text-amber-300 font-extrabold">Qor Lacag-bixin (Qayb / Dhan)</button>
+            ` : ''}
+          </div>
+        </div>
+      `);
+    }
+
+    function setOrderStatus(orderId, status) {
+      const o = db.orders.find(x => x.id === orderId);
+      if (!o) return;
+      o.status = status;
+      o.updatedAt = Date.now();
+      saveDB();
+      closeModal();
+      renderCurrent();
+      showToast(`Xaaladda dalabka: ${status}`);
+    }
+
+    function markDeliveredAndPay(orderId) {
+      const o = db.orders.find(x => x.id === orderId);
+      if (!o) return;
+      const bal = orderBalance(o);
+      if (bal > 0) {
+        db.payments.push({
+          id: 'P-' + Date.now(),
+          orderId: o.id,
+          customerId: o.customerId,
+          customerName: o.customerName,
+          amount: bal,
+          method: o.paymentMethod || 'EVC Plus',
+          date: todayISO(),
+          updatedAt: Date.now()
+        });
+      }
+      o.deposit = Number(o.price || 0);
+      o.status = 'Picked Up / Delivered';
+      o.updatedAt = Date.now();
+      saveDB();
+      closeModal();
+      renderCurrent();
+      showToast('Dalabka waa la qaatay, lacagtana waa la dhammeeyey!');
+    }
+
+    function openRecordPaymentModal(preOrderId = '') {
+      const opts = db.orders
+        .filter(o => orderBalance(o) > 0)
+        .map(o => `<option value="${o.id}" ${o.id === preOrderId ? 'selected' : ''}>${esc(o.id)} — ${esc(o.customerName)} (Harsan: ${money(orderBalance(o))})</option>`)
+        .join('');
+      const payOpts = PAYMENT_METHODS.map(m => `<option value="${m}">${m}</option>`).join('');
+
+      openModal('Qor Lacag-bixin', `
+        <form onsubmit="saveRecordPayment(event)" class="space-y-3">
+          <div>
+            <label class="block font-bold text-purple-950 mb-1">Dalabka</label>
+            <select id="rp-order" required class="w-full border rounded-xl p-2.5">${opts || '<option value="">Dalab lacag ku harsan tahay ma jiro</option>'}</select>
+          </div>
+          <div>
+            <label class="block font-bold text-purple-950 mb-1">Lacagta ($)</label>
+            <input id="rp-amount" type="number" step="0.01" required placeholder="0.00" class="w-full border rounded-xl p-2.5" />
+          </div>
+          <div>
+            <label class="block font-bold text-purple-950 mb-1">Habka Lacag-bixinta</label>
+            <select id="rp-method" class="w-full border rounded-xl p-2.5">${payOpts}</select>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-purple-950 text-amber-300 font-extrabold">Kaydi Lacagta</button>
+        </form>
+      `);
+    }
+
+    function saveRecordPayment(e) {
+      e.preventDefault();
+      const orderId = val('rp-order');
+      const amt = Number(val('rp-amount') || 0);
+      const method = val('rp-method') || 'EVC Plus';
+      const o = db.orders.find(x => x.id === orderId);
+      if (!o || amt <= 0) return;
+
+      db.payments.push({
+        id: 'P-' + Date.now(),
+        orderId: o.id,
+        customerId: o.customerId,
+        customerName: o.customerName,
+        amount: amt,
+        method,
+        date: todayISO(),
+        updatedAt: Date.now()
+      });
+      o.deposit = orderPaidTotal(o);
+      o.updatedAt = Date.now();
+      saveDB();
+      closeModal();
+      renderCurrent();
+      showToast('Lacag-bixinta waa la diiwaangeliyey!');
+    }
+
+    function openNewEmployeeModal() {
+      openModal('Shaqaale Cusub', `
+        <form onsubmit="saveNewEmployee(event)" class="space-y-3">
+          <input id="ne-name" type="text" required placeholder="Magaca Shaqaalaha" class="w-full border rounded-xl p-2.5" />
+          <input id="ne-role" type="text" placeholder="Shaqada (tusaale: Tailor)" class="w-full border rounded-xl p-2.5" />
+          <input id="ne-pin" type="text" inputmode="numeric" required placeholder="PIN (tusaale: 1234)" class="w-full border rounded-xl p-2.5" />
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-purple-950 text-amber-300 font-extrabold">Kaydi Shaqaalaha</button>
+        </form>
+      `);
+    }
+
+    function saveNewEmployee(e) {
+      e.preventDefault();
+      db.employees.push({
+        id: 'E-' + Date.now(),
+        name: val('ne-name'),
+        role: val('ne-role') || 'Tailor',
+        pin: val('ne-pin'),
+        updatedAt: Date.now()
+      });
+      saveDB();
+      closeModal();
+      navigate('employees');
+      showToast('Shaqaalaha waa la kaydiyey!');
+    }
+
+    function deleteEmployee(id) {
+      db.employees = db.employees.filter(e => e.id !== id);
+      markDeleted('employees', id);
+      saveDB();
+      navigate('employees');
+      showToast('Shaqaalaha waa la tirtiray');
+    }
+
+    function openNewExpenseModal() {
+      openModal('Kharash Cusub', `
+        <form onsubmit="saveNewExpense(event)" class="space-y-3">
+          <input id="ex-cat" type="text" required placeholder="Nooca (tusaale: Maro & Agab)" class="w-full border rounded-xl p-2.5" />
+          <input id="ex-note" type="text" placeholder="Faahfaahin" class="w-full border rounded-xl p-2.5" />
+          <input id="ex-amt" type="number" step="0.01" required placeholder="Lacagta ($)" class="w-full border rounded-xl p-2.5" />
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-purple-950 text-amber-300 font-extrabold">Kaydi Kharashka</button>
+        </form>
+      `);
+    }
+
+    function saveNewExpense(e) {
+      e.preventDefault();
+      db.expenses.push({
+        id: 'X-' + Date.now(),
+        category: val('ex-cat'),
+        note: val('ex-note'),
+        amount: Number(val('ex-amt') || 0),
+        date: todayISO(),
+        updatedAt: Date.now()
+      });
+      saveDB();
+      closeModal();
+      navigate('expenses');
+      showToast('Kharashka waa la kaydiyey!');
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `al-qaasimi-backup-${todayISO()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON waa la soo dejiyey');
+    }
+
+    function importJSON(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
         try {
-            if (window.supabase && SUPABASE_URL.startsWith('https://')) {
-                sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-            }
+          db = ensureDBShape(JSON.parse(reader.result));
+          saveDB();
+          renderCurrent();
+          showToast('Xogta waa la soo celiyey!');
         } catch (err) {
-            console.warn('Supabase init warning:', err);
+          showToast('Faylka JSON waa khalad');
         }
+      };
+      reader.readAsText(file);
+    }
 
-        let lang = localStorage.getItem('aq_lang') || 'so';
-        const i18n = {
-            so: {
-                login_title: 'Dooro Akoonkaaga', user: 'Isticmaale', sign_in: 'Gal',
-                dashboard: 'Dashboard', customers: 'Macaamiisha', orders: 'Dalabaadka',
-                employees: 'Shaqaalaha', payroll: 'Mushaharka', inventory: 'Agabka',
-                appointments: 'Ballamaha', payments: 'Lacagaha',
-                attendance: 'Xaadirinta', performance: 'Waxqabadka',
-                expenses: 'Kharashaadka', reports: 'Warbixinnada', settings: 'Settings',
-                my_orders: 'Shaqooyinkayga', new_order: 'Dalab Cusub', add_customer: 'Macmiil Cusub'
-            },
-            en: {
-                login_title: 'Sign In to Account', user: 'User', sign_in: 'Sign In',
-                dashboard: 'Dashboard', customers: 'Customers', orders: 'Orders',
-                employees: 'Employees', payroll: 'Payroll', inventory: 'Inventory',
-                appointments: 'Appointments', payments: 'Payments',
-                attendance: 'Attendance', performance: 'Performance',
-                expenses: 'Expenses', reports: 'Reports', settings: 'Settings',
-                my_orders: 'My Assigned Orders', new_order: 'New Order', add_customer: 'Add Customer'
-            }
-        };
-        const t = (k) => (i18n[lang] && i18n[lang][k]) || k;
-
-        const DB_KEY = 'al_qaasimi_pro_persistent_v2';
-        const BACKUP_KEY = 'al_qaasimi_pro_last_good_snapshot';
-        const LEGACY_DB_KEYS = ['al_qaasimi_pro_persistent_v1', 'al_qaasimi_pro_v5_garments', 'al_qaasimi_pro_v4', 'al_qaasimi_pro_v3', 'al_qaasimi_pro_v2', 'al_qaasimi_pro_v1'];
-        const EMPTY_DELETED = () => ({
-            users: [], customers: [], orders: [], appointments: [], attendance: [], expenses: [], payments: [], inventory: []
-        });
-        const DEFAULT_EXPENSE_CATEGORIES = ['Kiro', 'Koronto', 'Biyo', 'Dun', 'Agab', 'Maro', 'Shaqaale', 'Gaadiid', 'Dayactir', 'Kharash Kale'];
-        const defaultDB = {
-            users: [{ id: 'admin', name: 'Main Admin', role: 'main_admin', pin: '1234', active: true, phone: '' }],
-            customers: [], orders: [], appointments: [], attendance: [],
-            expenses: [], payments: [], inventory: [],
-            deletedIds: EMPTY_DELETED(),
-            garmentTypes: ['Dirac fashion', 'Dirac caadi', 'Jalbaab', 'Xabaayad', 'Goono', 'Saako', 'Go Sariir'],
-            expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],
-            commissionRate: 5,
-            orderIdFloor: 0,
-            wipedAt: 0,
-            lastModified: 0
-        };
-
-        function normalizeDeletedIds(raw) {
-            const base = EMPTY_DELETED();
-            if (!raw || typeof raw !== 'object') return base;
-            Object.keys(base).forEach(k => {
-                base[k] = Array.isArray(raw[k]) ? Array.from(new Set(raw[k].map(String))) : [];
-            });
-            return base;
-        }
-
-        function mergeById(primaryArr, secondaryArr, deletedSet) {
-            const map = new Map();
-            const addItems = (arr) => {
-                if (!Array.isArray(arr)) return;
-                arr.forEach(item => {
-                    if (!item || !item.id) return;
-                    const idStr = String(item.id);
-                    if (deletedSet.has(idStr)) return;
-                    if (!map.has(idStr)) map.set(idStr, item);
-                });
-            };
-            addItems(primaryArr);
-            addItems(secondaryArr);
-            return Array.from(map.values());
-        }
-
-        function mergeDB(remote, local) {
-            const r = remote && typeof remote === 'object' ? remote : {};
-            const l = local && typeof local === 'object' ? local : {};
-            const rWipe = Number(r.wipedAt || 0);
-            const lWipe = Number(l.wipedAt || 0);
-            const latestWipe = Math.max(rWipe, lWipe);
-            const rDel = normalizeDeletedIds(r.deletedIds);
-            const lDel = normalizeDeletedIds(l.deletedIds);
-            const deletedIds = EMPTY_DELETED();
-            Object.keys(deletedIds).forEach(k => {
-                deletedIds[k] = Array.from(new Set([...rDel[k], ...lDel[k]]));
-            });
-
-            const mergedUsers = mergeById(l.users, r.users, new Set(deletedIds.users));
-            if (!mergedUsers.some(u => u.role === 'main_admin')) {
-                mergedUsers.unshift(defaultDB.users[0]);
-            }
-
-            const garmentTypes = Array.from(new Set([
-                ...(Array.isArray(l.garmentTypes) ? l.garmentTypes : []),
-                ...(Array.isArray(r.garmentTypes) ? r.garmentTypes : []),
-                ...defaultDB.garmentTypes
-            ]));
-
-            const expenseCategories = Array.from(new Set([
-                ...(Array.isArray(l.expenseCategories) ? l.expenseCategories : []),
-                ...(Array.isArray(r.expenseCategories) ? r.expenseCategories : []),
-                ...DEFAULT_EXPENSE_CATEGORIES
-            ]));
-
-            return {
-                users: mergedUsers,
-                customers: mergeById(l.customers, r.customers, new Set(deletedIds.customers)),
-                orders: mergeById(l.orders, r.orders, new Set(deletedIds.orders)),
-                appointments: mergeById(l.appointments, r.appointments, new Set(deletedIds.appointments)),
-                attendance: mergeById(l.attendance, r.attendance, new Set(deletedIds.attendance)),
-                expenses: mergeById(l.expenses, r.expenses, new Set(deletedIds.expenses)),
-                payments: mergeById(l.payments, r.payments, new Set(deletedIds.payments)),
-                inventory: mergeById(l.inventory, r.inventory, new Set(deletedIds.inventory)),
-                deletedIds,
-                garmentTypes,
-                expenseCategories,
-                commissionRate: Number(l.commissionRate ?? r.commissionRate ?? 5),
-                orderIdFloor: 0,
-                wipedAt: latestWipe,
-                lastModified: Math.max(Number(l.lastModified || 0), Number(r.lastModified || 0))
-            };
-        }
-
-        function countRecords(obj) {
-            if (!obj || typeof obj !== 'object') return 0;
-            return ['customers', 'orders', 'users', 'expenses', 'payments', 'appointments', 'inventory']
-                .reduce((s, k) => s + (Array.isArray(obj[k]) ? obj[k].length : 0), 0);
-        }
-
-        function loadLocalDB() {
-            let mainObj = null;
-            let snapObj = null;
-            try { const raw = localStorage.getItem(DB_KEY); if (raw) mainObj = JSON.parse(raw); } catch (e) {}
-            try { const snapRaw = localStorage.getItem(BACKUP_KEY); if (snapRaw) snapObj = JSON.parse(snapRaw); } catch (e) {}
-            if (!mainObj) {
-                for (const k of LEGACY_DB_KEYS) {
-                    try { const legacyRaw = localStorage.getItem(k); if (legacyRaw) { mainObj = JSON.parse(legacyRaw); break; } } catch (e) {}
-                }
-            }
-            if (snapObj && (!mainObj || countRecords(snapObj) > countRecords(mainObj))) {
-                mainObj = mergeDB(mainObj || defaultDB, snapObj);
-            }
-            return mainObj ? mergeDB(defaultDB, mainObj) : JSON.parse(JSON.stringify(defaultDB));
-        }
-
-        let db = loadLocalDB();
-        let currentUser = null;
-        let currentView = 'dashboard';
-        let orderFilter = 'all';
-        let orderSearchQuery = '';
-        let customerSearchQuery = '';
-        const isAdmin = () => currentUser && currentUser.role === 'main_admin';
-
-        let isSyncing = false;
-        let pendingPush = false;
-        let hasUnsyncedLocalChanges = false;
-        let realtimeChannel = null;
-
-        function setSyncBadge(text, cls) {
-            const el = document.getElementById('sync-status-badge');
-            if (el) {
-                el.textContent = text;
-                el.className = `hidden sm:inline-flex cursor-pointer text-[10px] font-bold px-2.5 py-1 rounded-full border ${cls}`;
-            }
-            const mob = document.getElementById('sync-status-badge-mobile');
-            if (mob) mob.textContent = text;
-        }
-
-        function markDeleted(collection, id) {
-            if (!db.deletedIds) db.deletedIds = EMPTY_DELETED();
-            if (!Array.isArray(db.deletedIds[collection])) db.deletedIds[collection] = [];
-            const idStr = String(id);
-            if (!db.deletedIds[collection].includes(idStr)) db.deletedIds[collection].push(idStr);
-        }
-
-        function unmarkDeleted(collection, id) {
-            if (!db.deletedIds || !Array.isArray(db.deletedIds[collection])) return;
-            const idStr = String(id);
-            db.deletedIds[collection] = db.deletedIds[collection].filter(x => String(x) !== idStr);
-        }
-
-        function generateNextOrderId() {
-            const cleanDeleted = (db.deletedIds?.orders || []).filter(id => {
-                const m = String(id).match(/(\d+)$/);
-                return m ? Number(m[1]) < 1000 : true;
-            });
-            if (db.deletedIds) db.deletedIds.orders = cleanDeleted;
-            let maxNum = 0;
-            const scan = (id) => {
-                const m = String(id || '').match(/(\d+)$/);
-                if (!m) return;
-                const n = Number(m[1]);
-                if (n < 1000 && n > maxNum) maxNum = n;
-            };
-            (db.orders || []).forEach(o => scan(o.id));
-            cleanDeleted.forEach(scan);
-            return `AQ-${String(maxNum + 1).padStart(2, '0')}`;
-        }
-
-        function saveDB(skipRemote = false) {
-            db.orderIdFloor = 0;
-            db.lastModified = Date.now();
-            hasUnsyncedLocalChanges = true;
-            try {
-                const serialized = JSON.stringify(db);
-                localStorage.setItem(DB_KEY, serialized);
-                localStorage.setItem(BACKUP_KEY, serialized);
-            } catch (e) {}
-            if (!skipRemote) { pendingPush = true; pushToSupabase(); }
-        }
-
-        async function pushToSupabase() {
-            if (!sbClient) { setSyncBadge('Sync: Local', 'bg-white/15 text-amber-200 border-white/20'); return; }
-            if (isSyncing) { pendingPush = true; return; }
-            try {
-                isSyncing = true; pendingPush = false;
-                setSyncBadge('Syncing...', 'bg-amber-400/20 text-amber-200 border-amber-300/30');
-                const payload = { id: 'al_qaasimi_main', data: db, updated_at: new Date().toISOString() };
-                const { error } = await sbClient.from('app_state').upsert(payload, { onConflict: 'id' });
-                if (error) throw error;
-                hasUnsyncedLocalChanges = false;
-                setSyncBadge('Sync: Live', 'bg-emerald-500/20 text-emerald-200 border-emerald-300/30');
-            } catch (e) {
-                pendingPush = true;
-                setSyncBadge('Sync: Pending', 'bg-amber-500/20 text-amber-200 border-amber-300/30');
-            } finally {
-                isSyncing = false;
-                if (pendingPush) setTimeout(() => pushToSupabase(), 400);
-            }
-        }
-
-        async function pullFromSupabase(silent = true) {
-            if (!sbClient) { setSyncBadge('Sync: Local', 'bg-white/15 text-amber-200 border-white/20'); return; }
-            if (isSyncing) return;
-            try {
-                isSyncing = true;
-                if (!silent) setSyncBadge('Pulling...', 'bg-amber-400/20 text-amber-200 border-amber-300/30');
-                const { data, error } = await sbClient.from('app_state').select('data').eq('id', 'al_qaasimi_main').maybeSingle();
-                if (error) throw error;
-                if (data && data.data && typeof data.data === 'object' && Object.keys(data.data).length > 0) {
-                    db = mergeDB(data.data, db);
-                    db.orderIdFloor = 0;
-                    try {
-                        const serialized = JSON.stringify(db);
-                        localStorage.setItem(DB_KEY, serialized);
-                        if (!hasUnsyncedLocalChanges) localStorage.setItem(BACKUP_KEY, serialized);
-                    } catch (e) {}
-                    populateLogin();
-                    if (currentUser) { updateNotificationBadge(); navigate(currentView, orderFilter); }
-                }
-                setSyncBadge(hasUnsyncedLocalChanges || pendingPush ? 'Sync: Pending' : 'Sync: Live',
-                    hasUnsyncedLocalChanges || pendingPush ? 'bg-amber-500/20 text-amber-200 border-amber-300/30' : 'bg-emerald-500/20 text-emerald-200 border-emerald-300/30');
-            } catch (e) {
-                setSyncBadge('Sync: Local', 'bg-amber-500/20 text-amber-200 border-amber-300/30');
-            } finally {
-                isSyncing = false;
-                if (pendingPush) setTimeout(() => pushToSupabase(), 300);
-            }
-        }
-
-        function subscribeRealtime() {
-            if (!sbClient || realtimeChannel) return;
-            try {
-                realtimeChannel = sbClient.channel('al-qaasimi-live')
-                    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_state', filter: 'id=eq.al_qaasimi_main' }, () => pullFromSupabase(true))
-                    .subscribe((status) => {
-                        if (status === 'SUBSCRIBED') {
-                            setSyncBadge(hasUnsyncedLocalChanges ? 'Sync: Pending' : 'Sync: Live', 'bg-emerald-500/20 text-emerald-200 border-emerald-300/30');
-                        }
-                    });
-            } catch (e) {}
-        }
-
-        async function forceSyncNow() {
-            const icon = document.getElementById('sync-spin-icon');
-            if (icon) icon.classList.add('fa-spin');
-            await pushToSupabase();
-            await pullFromSupabase(false);
-            if (icon) icon.classList.remove('fa-spin');
-            showToast(sbClient ? 'Xogta waa la hubiyey (Push + Pull)!' : 'Xogta Local waa la kaydiyey!');
-        }
-
-        function populateLogin() {
-            const sel = document.getElementById('login-user');
-            if (!sel) return;
-            const prev = sel.value;
-            const activeUsers = db.users.filter(u => u.active !== false);
-            sel.innerHTML = activeUsers.map(u => `<option value="${u.id}" class="bg-purple-950 text-white">${u.name} (${u.role === 'main_admin' ? 'Admin' : 'Employee'})</option>`).join('');
-            if (prev && activeUsers.some(u => u.id === prev)) sel.value = prev;
-        }
-
-        function applyI18n() {
-            document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
-            document.getElementById('lang-toggle-label').textContent = lang === 'so' ? 'English' : 'Soomaali';
-            document.getElementById('header-lang-btn').textContent = lang === 'so' ? 'EN' : 'SO';
-        }
-
-        function toggleLanguage() {
-            lang = lang === 'so' ? 'en' : 'so';
-            localStorage.setItem('aq_lang', lang);
-            applyI18n();
-            if (currentUser) { buildMenus(); navigate(currentView, orderFilter); }
-        }
-
-        document.getElementById('login-form').addEventListener('submit', (e) => {
-            e.preventDefault();
-            const uid = document.getElementById('login-user').value;
-            const pin = document.getElementById('login-pin').value.trim();
-            const user = db.users.find(u => u.id === uid && u.active !== false);
-            const errEl = document.getElementById('login-error');
-            if (!user || user.pin !== pin) {
-                errEl.textContent = lang === 'so' ? 'PIN-ka waa khalad!' : 'Invalid PIN code!';
-                errEl.classList.remove('hidden');
-                return;
-            }
-            errEl.classList.add('hidden');
-            currentUser = user;
-            document.getElementById('login-screen').classList.add('hidden');
-            document.getElementById('app-shell').classList.remove('hidden');
-            document.getElementById('header-user-badge').textContent = `${user.name} • ${user.role === 'main_admin' ? 'Main Admin' : 'Employee'}`;
-            buildMenus(); updateNotificationBadge(); navigate('dashboard'); pullFromSupabase(true);
-        });
-
-        function logout() {
-            currentUser = null;
-            document.getElementById('login-pin').value = '';
-            document.getElementById('app-shell').classList.add('hidden');
-            document.getElementById('login-screen').classList.remove('hidden');
-        }
-
-        function toggleSidebar() {
-            const sb = document.getElementById('sidebar');
-            const bd = document.getElementById('sidebar-backdrop');
-            const closed = sb.classList.contains('-translate-x-full');
-            sb.classList.toggle('-translate-x-full', !closed);
-            bd.classList.toggle('hidden', !closed);
-        }
-
-        function buildMenus() {
-            const adminItems = [
-                { id: 'dashboard', icon: 'fa-chart-pie', label: t('dashboard') },
-                { id: 'customers', icon: 'fa-users', label: t('customers') },
-                { id: 'orders', icon: 'fa-clipboard-list', label: t('orders') },
-                { id: 'employees', icon: 'fa-user-tie', label: t('employees') },
-                { id: 'payroll', icon: 'fa-money-bill-wave', label: t('payroll') },
-                { id: 'inventory', icon: 'fa-boxes-stacked', label: t('inventory') },
-                { id: 'appointments', icon: 'fa-calendar-check', label: t('appointments') },
-                { id: 'payments', icon: 'fa-wallet', label: t('payments') },
-                { id: 'attendance', icon: 'fa-clock', label: t('attendance') },
-                { id: 'performance', icon: 'fa-award', label: t('performance') },
-                { id: 'expenses', icon: 'fa-receipt', label: t('expenses') },
-                { id: 'reports', icon: 'fa-file-lines', label: t('reports') },
-                { id: 'settings', icon: 'fa-gear', label: t('settings') }
-            ];
-            const empItems = [
-                { id: 'dashboard', icon: 'fa-chart-pie', label: t('dashboard') },
-                { id: 'orders', icon: 'fa-briefcase', label: t('my_orders') },
-                { id: 'attendance', icon: 'fa-clock', label: t('attendance') },
-                { id: 'settings', icon: 'fa-gear', label: t('settings') }
-            ];
-            const items = isAdmin() ? adminItems : empItems;
-
-            document.getElementById('sidebar-nav').innerHTML = items.map(it => `
-                <button onclick="navigate('${it.id}'); toggleSidebar();" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${currentView === it.id ? 'purple-gradient text-white shadow-md' : 'text-slate-700 hover:bg-purple-50'}">
-                    <i class="fa-solid ${it.icon} w-4 text-center ${currentView === it.id ? 'text-amber-300' : 'text-purple-700'}"></i>
-                    <span>${it.label}</span>
-                </button>
-            `).join('');
-
-            const bottomItems = isAdmin() ? [items[0], items[1], items[2], items[7], items[12]] : [items[0], items[1], items[2], items[3]];
-            const bottomNav = document.getElementById('bottom-nav');
-            bottomNav.className = `no-print lg:hidden fixed bottom-0 inset-x-0 bg-white border-t border-purple-100 shadow-2xl z-30 grid ${bottomItems.length === 5 ? 'grid-cols-5' : 'grid-cols-4'} px-1 py-1.5 gap-0.5`;
-            bottomNav.innerHTML = bottomItems.map(it => `
-                <button onclick="navigate('${it.id}')" class="min-w-0 flex flex-col items-center justify-center gap-0.5 px-1 py-1 rounded-xl ${currentView === it.id ? 'bg-purple-50 text-purple-950 font-extrabold' : 'text-slate-500 font-semibold'}">
-                    <i class="fa-solid ${it.icon} text-sm"></i>
-                    <span class="text-[9px] leading-tight truncate w-full text-center">${it.label}</span>
-                </button>
-            `).join('');
-        }
-
-        function navigate(view, filter = 'all') {
-            const restricted = ['customers', 'employees', 'payroll', 'inventory', 'appointments', 'payments', 'performance', 'expenses', 'reports'];
-            if (!isAdmin() && restricted.includes(view)) { showToast('Access Denied'); view = 'dashboard'; }
-            currentView = view; orderFilter = view === 'orders' ? filter : 'all';
-            buildMenus(); updateNotificationBadge();
-            const main = document.getElementById('main-content'); main.scrollTop = 0;
-            const views = {
-                dashboard: renderDashboard, customers: renderCustomers, orders: renderOrders,
-                employees: renderEmployees, payroll: renderPayroll, inventory: renderInventory,
-                appointments: renderAppointments, payments: renderPayments,
-                attendance: renderAttendance, performance: renderPerformance,
-                expenses: renderExpenses, reports: renderReports, settings: renderSettings
-            };
-            main.innerHTML = (views[view] || renderDashboard)();
-        }
-
-        const getCustomer = (id) => db.customers.find(c => c.id === id) || { name: 'Unknown', phone: '' };
-        const getUser = (id) => db.users.find(u => u.id === id) || { name: 'Unassigned' };
-        function orderPaidTotal(o) {
-            if (!o) return 0;
-            const fromPayments = (db.payments || [])
-                .filter(p => String(p.orderId) === String(o.id))
-                .reduce((s, p) => s + Number(p.amount || 0), 0);
-            return Math.max(Number(o.deposit || 0), fromPayments);
-        }
-        const orderBalance = (o) => Math.max(0, Number(o.price || 0) - orderPaidTotal(o));
-        const getVisibleOrders = () => isAdmin() ? db.orders : db.orders.filter(o => o.assignedTo === currentUser.id);
-        function statusColor(s) {
-            const map = { 'New Order': 'bg-slate-100 text-slate-700', 'In Progress': 'bg-sky-100 text-sky-800', 'Pending Approval': 'bg-amber-100 text-amber-800', 'Approved / Completed': 'bg-emerald-100 text-emerald-800', 'Returned for Correction': 'bg-rose-100 text-rose-800', 'Picked Up / Delivered': 'bg-purple-100 text-purple-900' };
-            return map[s] || 'bg-slate-100 text-slate-700';
-        }
-
-        function cleanPhoneForWhatsApp(raw) {
-            const digits = String(raw || '').replace(/[^\d]/g, '');
-            if (!digits) return '';
-            if (digits.startsWith('00')) return digits.slice(2);
-            if (digits.length === 9 && digits.startsWith('6')) return '252' + digits;
-            return digits;
-        }
-
-        function sendOrderWhatsAppReady(orderId) {
-            const o = db.orders.find(x => x.id === orderId);
-            if (!o) return;
-            const c = getCustomer(o.customerId);
-            const phone = cleanPhoneForWhatsApp(c.phone);
-            if (!phone) {
-                showToast('Macmiilku ma laha lambarka WhatsApp-ka!');
-                return;
-            }
-            const bal = orderBalance(o);
-            const msg = [
-                `Salaan ${c.name},`,
-                `Dalabkaaga *${o.id}* (${o.garment}) ee *Al Qaasimi tailor Pro* waa diyaar.`,
-                bal > 0 ? `Lacagta harsan: *$${bal.toFixed(2)}*.` : `Lacagta waa dhammaystiran tahay.`,
-                `Fadlan soo qaado waqtiga kuugu habboon.`
-            ].join('\n');
-            const url = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
-            window.open(url, '_blank', 'noopener,noreferrer');
-        }
-
-        function getNotifications() {
-            const items = [];
-            const today = new Date().toISOString().split('T')[0];
-            const tomorrowDate = new Date(Date.now() + 86400000).toISOString().split('T')[0];
-            getVisibleOrders().forEach(o => {
-                const c = getCustomer(o.customerId); const bal = orderBalance(o);
-                if (o.status === 'Approved / Completed') items.push({ type: 'ready_pickup', orderId: o.id, title: `Dharka ${c.name} waa diyaar! (${o.id})`, subtitle: isAdmin() ? `${o.garment} • Harsan: $${bal.toFixed(2)}` : o.garment, badge: 'Diyaar', badgeClass: 'bg-emerald-100 text-emerald-800', icon: 'fa-shirt text-emerald-600' });
-                if (isAdmin() && o.status === 'Pending Approval') items.push({ type: 'pending_approval', orderId: o.id, title: `Sugaya Approval: ${o.id}`, subtitle: `${c.name} • ${o.garment}`, badge: 'Approval', badgeClass: 'bg-amber-100 text-amber-800', icon: 'fa-hourglass-half text-amber-600' });
-                if (o.dueDate && o.status !== 'Picked Up / Delivered' && o.status !== 'Approved / Completed') {
-                    if (o.dueDate < today) items.push({ type: 'overdue', orderId: o.id, title: `Waqtigii waa dhaafay: ${o.id}`, subtitle: `${c.name} • Due: ${o.dueDate}`, badge: 'Dhaafay', badgeClass: 'bg-rose-100 text-rose-700', icon: 'fa-triangle-exclamation text-rose-600' });
-                    else if (o.dueDate === today || o.dueDate === tomorrowDate) items.push({ type: 'due_soon', orderId: o.id, title: `Waqtigu waa dhow yahay: ${o.id}`, subtitle: `${c.name} • Due: ${o.dueDate}`, badge: o.dueDate === today ? 'Maanta' : 'Berrito', badgeClass: 'bg-sky-100 text-sky-800', icon: 'fa-clock text-sky-600' });
-                }
-            });
-            return items;
-        }
-        function updateNotificationBadge() {
-            const badge = document.getElementById('notif-badge'); if (!badge || !currentUser) return;
-            const count = getNotifications().length; badge.textContent = String(count); badge.classList.toggle('hidden', count === 0);
-        }
-        function openNotificationsModal() {
-            const items = getNotifications();
-            openModal('Ogeysiisyada & Xasuusinta', `<div class="space-y-2.5 text-xs">${items.map(it => `<div class="bg-purple-50/70 border border-purple-100 rounded-2xl p-3 flex justify-between items-start gap-2"><div><p class="font-bold text-purple-950">${it.title}</p><p class="text-[11px] text-slate-600">${it.subtitle}</p></div><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${it.badgeClass}">${it.badge}</span></div>`).join('') || emptyState('Wax ogeysiis cusub ma jiraan.')}</div>`);
-        }
-
-        function renderDashboard() {
-            const orders = getVisibleOrders();
-            const pendingApproval = orders.filter(o => o.status === 'Pending Approval').length;
-            const readyPickup = orders.filter(o => o.status === 'Approved / Completed').length;
-            const activeOrders = orders.filter(o => !['Approved / Completed', 'Picked Up / Delivered'].includes(o.status)).length;
-            const totalRevenue = db.payments.reduce((s, p) => s + Number(p.amount || 0), 0);
-            const totalExpenses = db.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
-            const netProfit = totalRevenue - totalExpenses;
-            const totalBalance = db.orders.reduce((s, o) => s + orderBalance(o), 0);
-            return `
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div><h2 class="text-lg font-extrabold text-purple-950">${t('dashboard')}</h2><p class="text-xs text-slate-500">${currentUser.name}</p></div>
-                    <div class="flex gap-2">
-                        ${isAdmin() ? `<button onclick="openNewCustomerModal()" class="bg-white border border-purple-200 text-purple-900 text-xs font-bold px-3 py-2 rounded-xl"><i class="fa-solid fa-user-plus mr-1"></i>${t('add_customer')}</button>` : ''}
-                        ${isAdmin() ? `<button onclick="openNewOrderModal()" class="gold-gradient text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl shadow"><i class="fa-solid fa-plus mr-1"></i>${t('new_order')}</button>` : ''}
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    ${kpiCard('Orders', orders.length, 'fa-clipboard-list', 'purple', "navigate('orders','all')")}
-                    ${kpiCard('Pending Approval', pendingApproval, 'fa-hourglass-half', 'amber', "navigate('orders','Pending Approval')")}
-                    ${kpiCard('Ready / Pickup', readyPickup, 'fa-circle-check', 'emerald', "navigate('orders','Approved / Completed')")}
-                    ${kpiCard('Active Work', activeOrders, 'fa-scissors', 'sky', "navigate('orders','In Progress')")}
-                </div>
-                ${isAdmin() ? `
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div class="purple-gradient text-white rounded-2xl p-4 shadow"><p class="text-[11px] text-amber-300 font-bold uppercase">Revenue</p><p class="text-2xl font-extrabold mt-1">$${totalRevenue.toFixed(2)}</p></div>
-                    <div class="bg-white border border-purple-100 rounded-2xl p-4 shadow-sm"><p class="text-[11px] text-rose-600 font-bold uppercase">Expenses</p><p class="text-2xl font-extrabold text-slate-900 mt-1">$${totalExpenses.toFixed(2)}</p></div>
-                    <div class="bg-white border border-purple-100 rounded-2xl p-4 shadow-sm"><p class="text-[11px] text-emerald-700 font-bold uppercase">Net Profit</p><p class="text-2xl font-extrabold ${netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'} mt-1">$${netProfit.toFixed(2)}</p></div>
-                </div>
-                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between text-xs"><span class="font-bold text-amber-950">Balances Due:</span><span class="font-extrabold text-sm text-amber-950">$${totalBalance.toFixed(2)}</span></div>` : ''}
-                <div class="bg-white rounded-2xl border border-purple-100 p-4 shadow-sm">
-                    <div class="flex items-center justify-between mb-3"><h3 class="font-extrabold text-sm text-purple-950">${isAdmin() ? 'Recent Orders' : 'My Assigned Orders'}</h3><button onclick="navigate('orders','all')" class="text-xs font-bold text-purple-700 hover:underline">View All</button></div>
-                    <div class="space-y-2.5">${orders.slice(0, 6).map(orderCard).join('') || emptyState('No orders yet.')}</div>
-                </div>
-            `;
-        }
-        function kpiCard(label, value, icon, color, onClick) {
-            const colors = { purple: 'bg-purple-100 text-purple-800', amber: 'bg-amber-100 text-amber-800', emerald: 'bg-emerald-100 text-emerald-800', sky: 'bg-sky-100 text-sky-800' };
-            return `<button onclick="${onClick}" class="bg-white border border-purple-100 rounded-2xl p-4 text-left shadow-sm hover:border-purple-300 transition"><div class="flex items-center justify-between"><span class="text-[11px] font-bold text-slate-500">${label}</span><div class="w-8 h-8 rounded-xl ${colors[color]} flex items-center justify-center"><i class="fa-solid ${icon} text-xs"></i></div></div><p class="text-2xl font-extrabold text-purple-950 mt-2">${value}</p></button>`;
-        }
-        function orderCard(o) {
-            const c = getCustomer(o.customerId); const emp = getUser(o.assignedTo); const bal = orderBalance(o);
-            return `<div onclick="openOrderDetail('${o.id}')" class="cursor-pointer bg-white border border-purple-100 hover:border-purple-300 rounded-2xl p-3.5 shadow-sm transition space-y-2"><div class="flex items-start justify-between gap-2"><div class="flex items-center gap-2.5 min-w-0">${o.garmentPhoto ? `<img src="${o.garmentPhoto}" class="w-12 h-12 rounded-xl object-cover border border-purple-200 shrink-0">` : `<div class="w-12 h-12 rounded-xl bg-purple-50 border border-purple-100 flex items-center justify-center text-purple-700 shrink-0"><i class="fa-solid fa-shirt"></i></div>`}<div class="min-w-0"><p class="text-[10px] font-bold text-purple-600">${o.id}</p><h4 class="font-bold text-sm text-slate-900 truncate">${c.name}</h4><p class="text-xs text-slate-500 truncate">${o.garment} • <span class="text-purple-800 font-medium">${emp.name}</span></p></div></div><div class="flex flex-col items-end gap-1 shrink-0">${o.urgent ? `<span class="text-[9px] font-extrabold bg-rose-600 text-white px-2 py-0.5 rounded-full animate-pulse">URGENT</span>` : ''}<span class="text-[10px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${statusColor(o.status)}">${o.status}</span></div></div><div class="flex flex-wrap justify-between items-center gap-1 text-[11px] text-slate-500 pt-2 border-t border-slate-50"><span>Due: <b>${o.dueDate || '-'}</b></span>${isAdmin() ? `<span>Price: <b>$${Number(o.price||0).toFixed(2)}</b> • Bal: <b class="${bal>0?'text-rose-600':'text-emerald-700'}">$${bal.toFixed(2)}</b></span>` : `<span class="text-purple-700 font-semibold">Faahfaahin</span>`}</div></div>`;
-        }
-        function renderOrders() {
-            const allOrders = getVisibleOrders();
-            const q = orderSearchQuery.trim().toLowerCase();
-            const baseFiltered = orderFilter === 'all' ? allOrders : allOrders.filter(o => o.status === orderFilter);
-            const filtered = q ? baseFiltered.filter(o => `${o.id} ${o.garment} ${getCustomer(o.customerId).name}`.toLowerCase().includes(q)) : baseFiltered;
-            return `<div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-purple-950">${isAdmin() ? t('orders') : t('my_orders')}</h2>${isAdmin() ? `<button onclick="openNewOrderModal()" class="gold-gradient text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl">+ Dalab Cusub</button>` : ''}</div><input type="search" value="${orderSearchQuery.replace(/"/g,'&quot;')}" oninput="orderSearchQuery=this.value; navigate('orders','${orderFilter}')" placeholder="Raadi ID (AQ-01), macmiil, ama dhar..." class="w-full bg-white border border-purple-200 rounded-2xl px-3.5 py-2.5 text-xs outline-none"><div class="space-y-3">${filtered.map(orderCard).join('') || emptyState('Dalabaad ma jiraan.')}</div>`;
-        }
-        function renderCustomers() {
-            const q = customerSearchQuery.trim().toLowerCase();
-            const list = q ? db.customers.filter(c => `${c.name} ${c.phone}`.toLowerCase().includes(q)) : db.customers;
-            return `
-                <div class="flex justify-between items-center">
-                    <h2 class="text-base font-extrabold text-purple-950">${t('customers')}</h2>
-                    <button onclick="openNewCustomerModal()" class="gold-gradient text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl">+ Macmiil Cusub</button>
-                </div>
-                <input type="search" value="${customerSearchQuery.replace(/"/g,'&quot;')}" oninput="customerSearchQuery=this.value; navigate('customers')" placeholder="Raadi macmiil..." class="w-full bg-white border border-purple-200 rounded-2xl px-3.5 py-2.5 text-xs outline-none">
-                <div class="space-y-2.5">
-                    ${list.map(c => `
-                        <div class="bg-white border border-purple-100 rounded-2xl p-3.5 flex items-center justify-between gap-2 text-xs">
-                            <div><p class="font-extrabold text-purple-950 text-sm">${c.name}</p><p class="text-slate-500">${c.phone || '-'}</p></div>
-                            <button onclick="openNewOrderModal('${c.id}')" class="bg-purple-50 text-purple-900 border border-purple-200 font-bold px-3 py-1.5 rounded-xl">+ Dalab</button>
-                        </div>
-                    `).join('') || emptyState('Macaamiil ma jiraan.')}
-                </div>
-            `;
-        }
-        function renderEmployees() {
-            const emps = db.users.filter(u => u.role === 'employee');
-            return `
-                <div class="flex justify-between items-center">
-                    <h2 class="text-base font-extrabold text-purple-950">${t('employees')}</h2>
-                    <button onclick="openNewEmployeeModal()" class="gold-gradient text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl">+ Shaqaale Cusub</button>
-                </div>
-                <div class="space-y-2.5">
-                    ${emps.map(u => `
-                        <div class="bg-white border border-purple-100 rounded-2xl p-3.5 flex items-center justify-between gap-2 text-xs">
-                            <div><p class="font-extrabold text-purple-950 text-sm">${u.name}</p><p class="text-slate-500">PIN: ${u.pin} • ${u.active !== false ? 'Active' : 'Inactive'}</p></div>
-                            <button onclick="deleteEmployee('${u.id}')" class="text-rose-600 font-bold px-2.5 py-1.5 rounded-xl bg-rose-50">Delete</button>
-                        </div>
-                    `).join('') || emptyState('Shaqaale ma jiraan.')}
-                </div>
-            `;
-        }
-        function renderPayroll() {
-            const emps = db.users.filter(u => u.role === 'employee');
-            const rate = Number(db.commissionRate || 5);
-            return `
-                <h2 class="text-base font-extrabold text-purple-950">${t('payroll')}</h2>
-                <div class="space-y-2.5">
-                    ${emps.map(u => {
-                        const count = db.orders.filter(o => o.assignedTo === u.id && ['Approved / Completed', 'Picked Up / Delivered'].includes(o.status)).length;
-                        return `<div class="bg-white border border-purple-100 rounded-2xl p-3.5 flex justify-between items-center text-xs"><div><p class="font-extrabold text-purple-950">${u.name}</p><p class="text-slate-500">Completed: ${count}</p></div><b class="text-emerald-700">$${(count * rate).toFixed(2)}</b></div>`;
-                    }).join('') || emptyState('No payroll records.')}
-                </div>
-            `;
-        }
-        function renderInventory() {
-            return `<h2 class="text-base font-extrabold text-purple-950">${t('inventory')}</h2><div class="space-y-2">${db.inventory.map(i => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between"><span>${i.name}</span><b>${i.qty} ${i.unit || ''}</b></div>`).join('') || emptyState('Agab lama diiwaangelin.')}</div>`;
-        }
-        function renderAppointments() {
-            return `<h2 class="text-base font-extrabold text-purple-950">${t('appointments')}</h2><div class="space-y-2">${db.appointments.map(a => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between"><span>${a.customerName || a.title}</span><b>${a.date || '-'}</b></div>`).join('') || emptyState('Ballamo ma jiraan.')}</div>`;
-        }
-        function renderPayments() {
-            const unpaidOrders = db.orders.filter(o => orderBalance(o) > 0);
-            return `
-                <div class="flex flex-wrap justify-between items-center gap-2">
-                    <h2 class="text-base font-extrabold text-purple-950">${t('payments')}</h2>
-                    ${unpaidOrders.length ? `<button onclick="openRecordPaymentModal('${unpaidOrders[0].id}')" class="gold-gradient text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl shadow"><i class="fa-solid fa-plus mr-1"></i>Qor Lacag</button>` : ''}
-                </div>
-                <div class="space-y-2">
-                    ${db.payments.slice().reverse().map(p => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between items-center"><div><p class="font-bold text-purple-950">${p.orderId} • ${p.customerName}</p><p class="text-[11px] text-slate-500">${p.date || '-'} • ${p.method || 'Cash'}</p></div><b class="text-emerald-700 text-sm">+$${Number(p.amount).toFixed(2)}</b></div>`).join('') || emptyState('No payments.')}
-                </div>
-            `;
-        }
-        function renderAttendance() { return `<h2 class="text-base font-extrabold text-purple-950">${t('attendance')}</h2><div class="flex gap-2 mb-3"><button onclick="clockIn()" class="bg-emerald-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl">Clock In</button><button onclick="clockOut()" class="bg-amber-500 text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl">Clock Out</button></div><div class="space-y-2">${db.attendance.slice().reverse().map(a => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between"><span>${a.userName} (${a.date})</span><span>In: ${a.clockIn||'-'} / Out: ${a.clockOut||'-'}</span></div>`).join('') || emptyState('No attendance.')}</div>`; }
-        function clockIn() { const d = new Date().toISOString().split('T')[0]; const tm = new Date().toTimeString().slice(0,5); db.attendance.push({ id: 'att_' + Date.now(), userId: currentUser.id, userName: currentUser.name, date: d, clockIn: tm }); saveDB(); navigate('attendance'); showToast('Clocked In!'); }
-        function clockOut() { const d = new Date().toISOString().split('T')[0]; const tm = new Date().toTimeString().slice(0,5); const rec = db.attendance.slice().reverse().find(a => a.userId === currentUser.id && a.date === d && !a.clockOut); if (rec) rec.clockOut = tm; else db.attendance.push({ id: 'att_' + Date.now(), userId: currentUser.id, userName: currentUser.name, date: d, clockOut: tm }); saveDB(); navigate('attendance'); showToast('Clocked Out!'); }
-        function renderPerformance() { return `<h2 class="text-base font-extrabold text-purple-950">${t('performance')}</h2>${emptyState('Performance view ready.')}`; }
-        function renderExpenses() { return `<div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-purple-950">${t('expenses')}</h2><button onclick="openNewExpenseModal()" class="bg-rose-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl">+ Kharash</button></div><div class="space-y-2">${db.expenses.slice().reverse().map(e => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between"><span>${e.category} • ${e.desc||''}</span><b class="text-rose-600">-$${Number(e.amount).toFixed(2)}</b></div>`).join('') || emptyState('No expenses.')}</div>`; }
-        function openNewExpenseModal() { openModal('Kharash Cusub', `<form onsubmit="saveExpense(event)" class="space-y-3 text-xs"><select id="ex-cat" class="w-full border rounded-xl p-2.5">${db.expenseCategories.map(c => `<option>${c}</option>`).join('')}</select><input id="ex-amount" type="number" step="0.01" required placeholder="Lacagta ($)" class="w-full border rounded-xl p-2.5"><input id="ex-desc" placeholder="Faahfaahin" class="w-full border rounded-xl p-2.5"><button class="w-full bg-rose-600 text-white font-bold py-3 rounded-xl">Kaydi</button></form>`); }
-        function saveExpense(e) { e.preventDefault(); db.expenses.push({ id: 'ex_' + Date.now(), category: val('ex-cat'), amount: Number(val('ex-amount')), desc: val('ex-desc'), date: new Date().toISOString().split('T')[0] }); saveDB(); closeModal(); navigate('expenses'); }
-        function renderReports() {
-            const rev = db.payments.reduce((s,p)=>s+Number(p.amount||0),0);
-            const exp = db.expenses.reduce((s,e)=>s+Number(e.amount||0),0);
-            const profit = rev - exp;
-            return `<div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-purple-950">${t('reports')}</h2><div class="flex gap-2"><button onclick="exportBackupJSON()" class="bg-purple-50 border border-purple-200 text-purple-900 text-xs font-bold px-3 py-2 rounded-xl">Export JSON</button><button onclick="window.print()" class="bg-purple-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl">Print</button></div></div><div class="bg-white p-4 rounded-2xl border border-purple-100 text-xs space-y-2"><div>Revenue: <b>$${rev.toFixed(2)}</b></div><div>Expenses: <b>$${exp.toFixed(2)}</b></div><div>Net Profit: <b>$${profit.toFixed(2)}</b></div></div>`;
-        }
-
-        function exportBackupJSON() {
-            const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = `al_qaasimi_backup_${new Date().toISOString().split('T')[0]}.json`;
-            a.click();
-            showToast('Backup JSON waa la soo dejiyey!');
-        }
-        function importBackupJSON(input) {
-            const file = input.files && input.files[0]; if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                try { db = mergeDB(db, JSON.parse(ev.target.result)); saveDB(); populateLogin(); navigate('settings'); showToast('Backup-ka waa la soo celiyey!'); }
-                catch (_) { showToast('Faylka JSON ma saxna!'); }
-            };
-            reader.readAsText(file);
-        }
-
-        function renderSettings() {
-            return `
-                <h2 class="text-base font-extrabold text-purple-950">${t('settings')}</h2>
-                <div class="space-y-3 max-w-xl">
-                    <div class="bg-white p-4 rounded-2xl border border-purple-100 space-y-2.5">
-                        <h3 class="text-xs font-bold text-purple-950"><i class="fa-solid fa-database text-purple-700 mr-1"></i> Export / Backup</h3>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <button onclick="exportBackupJSON()" class="bg-purple-900 text-white font-bold py-2.5 px-3 rounded-xl text-xs"><i class="fa-solid fa-download mr-1"></i>Export JSON</button>
-                            <button onclick="document.getElementById('import-json-input').click()" class="bg-purple-50 text-purple-900 border border-purple-200 font-bold py-2.5 px-3 rounded-xl text-xs"><i class="fa-solid fa-upload mr-1"></i>Restore JSON</button>
-                        </div>
-                        <input id="import-json-input" type="file" accept=".json,application/json" onchange="importBackupJSON(this)" class="hidden">
-                    </div>
-                </div>
-            `;
-        }
-
-        function openModal(title, html) { document.getElementById('modal-title').textContent = title; document.getElementById('modal-body').innerHTML = html; const bd = document.getElementById('modal-backdrop'); bd.classList.remove('hidden'); bd.classList.add('flex'); }
-        function closeModal() { const bd = document.getElementById('modal-backdrop'); bd.classList.add('hidden'); bd.classList.remove('flex'); }
-        function openNewCustomerModal() { openModal('Macmiil Cusub', `<form onsubmit="saveCustomer(event)" class="space-y-3 text-xs"><input id="nc-name" required placeholder="Magaca" class="w-full border rounded-xl p-2.5"><input id="nc-phone" required placeholder="Telefoonka" class="w-full border rounded-xl p-2.5"><button class="w-full bg-purple-900 text-white font-bold py-3 rounded-xl">Kaydi</button></form>`); }
-        function saveCustomer(e) { e.preventDefault(); db.customers.unshift({ id: 'c_' + Date.now(), name: val('nc-name'), phone: val('nc-phone') }); saveDB(); closeModal(); navigate('customers'); showToast('Macmiil waa la kaydiyey!'); }
-        function openNewEmployeeModal() { openModal('Shaqaale Cusub', `<form onsubmit="saveEmployee(event)" class="space-y-3 text-xs"><input id="ne-name" required placeholder="Magaca" class="w-full border rounded-xl p-2.5"><input id="ne-pin" type="password" minlength="4" required placeholder="PIN" class="w-full border rounded-xl p-2.5"><button class="w-full bg-purple-900 text-white font-bold py-3 rounded-xl">Kaydi</button></form>`); }
-        function saveEmployee(e) { e.preventDefault(); db.users.push({ id: 'emp_' + Date.now(), name: val('ne-name'), phone: '', pin: val('ne-pin').trim(), role: 'employee', active: true }); saveDB(); populateLogin(); closeModal(); navigate('employees'); showToast('Shaqaale waa la kaydiyey!'); }
-        function deleteEmployee(id) { markDeleted('users', id); db.users = db.users.filter(u => u.id !== id); saveDB(); populateLogin(); navigate('employees'); }
-        function openNewOrderModal(preselectedCustId = '') {
-            const emps = db.users.filter(u => u.role === 'employee' && u.active !== false);
-            const today = new Date().toISOString().split('T')[0];
-            openModal('Dalab Cusub', `
-                <form onsubmit="saveOrder(event)" class="space-y-3 text-xs">
-                    <select id="no-cust" required class="w-full border rounded-xl p-2.5 bg-white">${db.customers.map(c => `<option value="${c.id}" ${c.id===preselectedCustId?'selected':''}>${c.name}</option>`).join('')}</select>
-                    <select id="no-garm" class="w-full border rounded-xl p-2.5 bg-white">${db.garmentTypes.map(g => `<option>${g}</option>`).join('')}</select>
-                    <select id="no-emp" required class="w-full border rounded-xl p-2.5 bg-white">${emps.map(u => `<option value="${u.id}">${u.name}</option>`).join('')}</select>
-                    <div class="grid grid-cols-2 gap-2">
-                        <input id="no-due" type="date" value="${today}" required class="border rounded-xl p-2.5">
-                        <input id="no-price" type="number" step="0.01" required placeholder="Price ($)" class="border rounded-xl p-2.5">
-                    </div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <input id="no-chest" placeholder="Laabta" class="border rounded-xl p-2.5">
-                        <input id="no-neck" placeholder="Qoorta" class="border rounded-xl p-2.5">
-                        <input id="no-shoulder" placeholder="Garabka" class="border rounded-xl p-2.5">
-                        <input id="no-sleeve" placeholder="Gacmaha" class="border rounded-xl p-2.5">
-                        <input id="no-waist" placeholder="Dhexda" class="border rounded-xl p-2.5">
-                        <input id="no-hip" placeholder="Miska" class="border rounded-xl p-2.5">
-                        <input id="no-length" placeholder="Dhererka" class="border rounded-xl p-2.5">
-                        <input id="no-cuff" placeholder="Ballaarka Gacanta" class="border rounded-xl p-2.5">
-                    </div>
-                    <input id="no-mnotes" placeholder="Qoraal Cabir (Optional)" class="w-full border rounded-xl p-2.5">
-                    <label class="flex items-center gap-2 font-bold text-rose-700"><input id="no-urgent" type="checkbox"> URGENT / Degdeg</label>
-                    <button type="submit" class="w-full gold-gradient text-purple-950 font-extrabold py-3 rounded-xl">Kaydi Dalabka</button>
-                </form>
-            `);
-        }
-        function saveOrder(e) {
-            e.preventDefault();
-            const newOrderId = generateNextOrderId();
-            unmarkDeleted('orders', newOrderId);
-            db.orders.unshift({
-                id: newOrderId,
-                customerId: val('no-cust'),
-                garment: val('no-garm'),
-                assignedTo: val('no-emp'),
-                orderDate: new Date().toISOString().split('T')[0],
-                dueDate: val('no-due'),
-                price: Number(val('no-price')),
-                deposit: 0,
-                status: 'New Order',
-                urgent: !!document.getElementById('no-urgent')?.checked,
-                measurements: {
-                    chest: val('no-chest'),
-                    neck: val('no-neck'),
-                    shoulder: val('no-shoulder'),
-                    sleeve: val('no-sleeve'),
-                    waist: val('no-waist'),
-                    hip: val('no-hip'),
-                    length: val('no-length'),
-                    cuff: val('no-cuff'),
-                    notes: val('no-mnotes')
-                }
-            });
-            saveDB(); closeModal(); navigate('orders', 'all'); showToast(`Dalab (${newOrderId}) waa la kaydiyey!`);
-        }
-        function openOrderDetail(id) {
-            const o = db.orders.find(x => x.id === id); if (!o) return;
-            const c = getCustomer(o.customerId);
-            const emp = getUser(o.assignedTo);
-            const m = o.measurements || {};
-            const bal = orderBalance(o);
-            const canStart = !isAdmin() && (o.status === 'New Order' || o.status === 'Returned for Correction');
-            const canSubmit = !isAdmin() && o.status === 'In Progress';
-            const canSendWhatsAppReady = isAdmin() && ['Approved / Completed', 'Picked Up / Delivered', 'Pending Approval'].includes(o.status);
-            const measRows = [
-                ['Laabta', m.chest], ['Qoorta', m.neck], ['Garabka', m.shoulder], ['Gacmaha', m.sleeve],
-                ['Dhexda', m.waist], ['Miska', m.hip], ['Dhererka', m.length], ['Ballaarka Gacanta', m.cuff]
-            ].filter(([, v]) => v);
-
-            openModal(`Faahfaahinta Dalabka • ${o.id}`, `
-                <div class="space-y-3.5 text-xs">
-                    <div class="flex items-start justify-between gap-2">
-                        <div>
-                            <p class="font-extrabold text-sm text-purple-950">${c.name}</p>
-                            <p class="text-slate-500">${c.phone || '-'} • ${o.garment}</p>
-                            <p class="text-slate-500">Shaqaale: <b>${emp.name}</b></p>
-                        </div>
-                        <span class="px-2.5 py-1 rounded-full font-bold ${statusColor(o.status)}">${o.status}</span>
-                    </div>
-
-                    ${o.garmentPhoto ? `<img src="${o.garmentPhoto}" class="w-full h-44 object-cover rounded-2xl border border-purple-100">` : ''}
-
-                    <div class="grid grid-cols-2 gap-2 bg-purple-50/70 border border-purple-100 rounded-2xl p-3">
-                        <div><span class="text-slate-500">Taariikhda Dalabka:</span> <b>${o.orderDate || '-'}</b></div>
-                        <div><span class="text-slate-500">Due Date:</span> <b>${o.dueDate || '-'}</b></div>
-                        ${o.urgent ? `<div class="col-span-2 text-rose-600 font-extrabold"><i class="fa-solid fa-bolt mr-1"></i>URGENT / DEGDEG</div>` : ''}
-                    </div>
-
-                    ${isAdmin() ? `
-                        <div class="grid grid-cols-3 gap-2 bg-amber-50/70 border border-amber-200 rounded-2xl p-3 text-center">
-                            <div><p class="text-[10px] text-slate-500">Price</p><p class="font-extrabold text-purple-950">$${Number(o.price || 0).toFixed(2)}</p></div>
-                            <div><p class="text-[10px] text-slate-500">Paid / Deposit</p><p class="font-extrabold text-emerald-700">$${orderPaidTotal(o).toFixed(2)}</p></div>
-                            <div><p class="text-[10px] text-slate-500">Balance</p><p class="font-extrabold ${bal > 0 ? 'text-rose-600' : 'text-emerald-700'}">$${bal.toFixed(2)}</p></div>
-                        </div>
-                        ${bal > 0 ? `<button onclick="openRecordPaymentModal('${o.id}')" class="w-full bg-purple-900 hover:bg-purple-950 text-white font-extrabold py-2.5 rounded-xl flex items-center justify-center gap-2"><i class="fa-solid fa-money-bill-wave text-amber-300"></i>Qor Lacag-bixin (Harsan: $${bal.toFixed(2)})</button>` : `<div class="text-center text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl py-2">Lacagta dalabkan waa dhammaystiran tahay</div>`}
-                    ` : ''}
-
-                    <div class="bg-white border border-purple-100 rounded-2xl p-3 space-y-2">
-                        <p class="font-extrabold text-purple-950">Faahfaahinta & Cabirrada Dharka</p>
-                        ${measRows.length ? `
-                            <div class="grid grid-cols-2 gap-2">
-                                ${measRows.map(([k, v]) => `<div class="bg-purple-50/60 px-2.5 py-1.5 rounded-xl flex justify-between"><span class="text-slate-600">${k}</span><b>${v}</b></div>`).join('')}
-                            </div>
-                        ` : `<p class="text-slate-400">Cabirro gaar ah lama qorin.</p>`}
-                        ${m.notes ? `<p class="text-slate-700 pt-1 border-t border-slate-100"><b>Qoraal Cabir:</b> ${m.notes}</p>` : ''}
-                        ${o.notes ? `<p class="text-slate-700"><b>Faahfaahin:</b> ${o.notes}</p>` : ''}
-                    </div>
-
-                    <div class="flex flex-wrap gap-2">
-                        ${canStart ? `<button onclick="startOrder('${o.id}')" class="flex-1 bg-sky-600 text-white font-extrabold py-2.5 rounded-xl">Start Order</button>` : ''}
-                        ${canSubmit ? `<button onclick="submitForApproval('${o.id}')" class="flex-1 bg-amber-500 text-purple-950 font-extrabold py-2.5 rounded-xl">Submit for Approval</button>` : ''}
-                        ${isAdmin() && o.status === 'Pending Approval' ? `<button onclick="approveOrder('${o.id}')" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl">Approve</button>` : ''}
-                        ${isAdmin() && o.status === 'Approved / Completed' ? `<button onclick="deliverAndCollect('${o.id}')" class="flex-1 bg-purple-950 text-amber-300 font-extrabold py-2.5 rounded-xl">${bal > 0 ? `Qaatay & Bixiyey ($${bal.toFixed(2)})` : 'Mark Picked Up'}</button>` : ''}
-                        ${canSendWhatsAppReady ? `<button onclick="sendOrderWhatsAppReady('${o.id}')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2.5 rounded-xl flex items-center justify-center gap-1.5"><i class="fa-brands fa-whatsapp text-sm"></i>WhatsApp (Diyaar)</button>` : ''}
-                    </div>
-                </div>
-            `);
-        }
-        function startOrder(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'In Progress'; saveDB(); closeModal(); navigate('orders'); }
-        function submitForApproval(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'Pending Approval'; saveDB(); closeModal(); navigate('orders'); }
-        function approveOrder(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'Approved / Completed'; saveDB(); closeModal(); navigate('orders'); }
-        function deliverAndCollect(id) {
-            if (!isAdmin()) return;
-            const o = db.orders.find(x => x.id === id);
-            if (!o) return;
-            const bal = orderBalance(o);
-            const c = getCustomer(o.customerId);
-            if (bal > 0) {
-                o.deposit = Number(o.price || 0);
-                db.payments.push({
-                    id: 'pay_' + Date.now(),
-                    orderId: o.id,
-                    customerId: o.customerId,
-                    customerName: c.name,
-                    amount: bal,
-                    method: 'Cash',
-                    date: new Date().toISOString().split('T')[0]
-                });
-            }
-            o.status = 'Picked Up / Delivered';
-            saveDB();
-            closeModal();
-            navigate('orders', orderFilter);
-            showToast(bal > 0 ? `Dalabka ${o.id} waa la qaatay & $${bal.toFixed(2)} waa la diiwaangeliyey!` : `Dalabka ${o.id} waa la qaatay!`);
-        }
-
-        function openRecordPaymentModal(preselectedOrderId = '') {
-            if (!isAdmin()) return;
-            const unpaidOrders = db.orders.filter(o => orderBalance(o) > 0);
-            if (!unpaidOrders.length) {
-                showToast('Dhammaan dalabaadka lacagtooda waa laga bixiyey!');
-                return;
-            }
-            const selectedId = unpaidOrders.some(o => o.id === preselectedOrderId) ? preselectedOrderId : unpaidOrders[0].id;
-            const today = new Date().toISOString().split('T')[0];
-
-            openModal('Qor Lacag-bixin (Partial / Full)', `
-                <form onsubmit="saveOrderPayment(event)" class="space-y-3 text-xs">
-                    <div>
-                        <label class="block font-bold text-purple-950 mb-1">Dooro Dalabka</label>
-                        <select id="pay-order" onchange="syncPaymentHint()" required class="w-full border rounded-xl p-2.5 bg-white">
-                            ${unpaidOrders.map(o => {
-                                const c = getCustomer(o.customerId);
-                                const b = orderBalance(o);
-                                return `<option value="${o.id}" data-bal="${b.toFixed(2)}" ${o.id === selectedId ? 'selected' : ''}>${o.id} • ${c.name} (Harsan: $${b.toFixed(2)})</option>`;
-                            }).join('')}
-                        </select>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <div>
-                            <label class="block font-bold text-purple-950 mb-1">Lacagta La Bixiyey ($)</label>
-                            <input id="pay-amount" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full border rounded-xl p-2.5">
-                        </div>
-                        <div>
-                            <label class="block font-bold text-purple-950 mb-1">Habka Bixinta</label>
-                            <select id="pay-method" class="w-full border rounded-xl p-2.5 bg-white">
-                                <option value="EVC Plus">EVC Plus</option>
-                                <option value="Cash">Cash</option>
-                                <option value="Zaad / Sahal">Zaad / Sahal</option>
-                                <option value="Bank">Bank</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block font-bold text-purple-950 mb-1">Taariikhda</label>
-                        <input id="pay-date" type="date" value="${today}" required class="w-full border rounded-xl p-2.5">
-                    </div>
-                    <p id="pay-hint" class="text-[11px] text-slate-500"></p>
-                    <button type="submit" class="w-full gold-gradient text-purple-950 font-extrabold py-3 rounded-xl shadow">Kaydi Lacagta</button>
-                </form>
-            `);
-            syncPaymentHint();
-        }
-
-        function syncPaymentHint() {
-            const sel = document.getElementById('pay-order');
-            const hint = document.getElementById('pay-hint');
-            if (!sel || !hint) return;
-            const opt = sel.options[sel.selectedIndex];
-            const bal = Number(opt?.getAttribute('data-bal') || 0);
-            hint.textContent = `Haraaga ugu badan ee la bixin karo: $${bal.toFixed(2)} (waa bixin kartaa qayb ka mid ah).`;
-        }
-
-        function saveOrderPayment(e) {
-            e.preventDefault();
-            if (!isAdmin()) return;
-            const orderId = val('pay-order');
-            const amount = Number(val('pay-amount'));
-            const method = val('pay-method') || 'Cash';
-            const date = val('pay-date') || new Date().toISOString().split('T')[0];
-            const o = db.orders.find(x => x.id === orderId);
-            if (!o || !Number.isFinite(amount) || amount <= 0) {
-                showToast('Fadlan geli lacag sax ah!');
-                return;
-            }
-            const bal = orderBalance(o);
-            if (amount > bal + 0.001) {
-                showToast(`Lacagtu kama badnaan karto haraaga ($${bal.toFixed(2)})!`);
-                return;
-            }
-            const c = getCustomer(o.customerId);
-            o.deposit = orderPaidTotal(o) + amount;
-            db.payments.push({
-                id: 'pay_' + Date.now(),
-                orderId: o.id,
-                customerId: o.customerId,
-                customerName: c.name,
-                amount,
-                method,
-                date
-            });
-            saveDB();
-            closeModal();
-            showToast(`Lacag $${amount.toFixed(2)} ayaa lagu daray ${o.id}!`);
-            if (currentView === 'payments') navigate('payments');
-            else { navigate('orders', orderFilter); openOrderDetail(o.id); }
-        }
-
-        const val = (id) => (document.getElementById(id)?.value || '').trim();
-        const emptyState = (msg) => `<div class="text-center py-8 text-xs text-slate-400">${msg}</div>`;
-        let toastTimer = null;
-        function showToast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.remove('hidden'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), 2800); }
-
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./service-worker.js', { scope: './' }).catch(() => {});
-            });
-        }
-        window.addEventListener('beforeunload', () => { if (hasUnsyncedLocalChanges || pendingPush) pushToSupabase(); });
-
-        applyI18n();
-        populateLogin();
-        setSyncBadge(sbClient ? 'Sync: Connecting...' : 'Sync: Local', 'bg-white/15 text-amber-200 border-white/20');
-        pullFromSupabase(true);
-        subscribeRealtime();
-    </script>
+    // ==================== INIT ====================
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+      });
+    }
+    pullFromSupabase();
+  </script>
 </body>
 </html>
