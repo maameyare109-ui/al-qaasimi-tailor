@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>AL QAASIMI TAILOR PRO</title>
+    <title>Al Qaasimi tailor Pro</title>
     <meta name="theme-color" content="#581c87">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Al Qaasimi">
+    <meta name="apple-mobile-web-app-title" content="Al Qaasimi tailor Pro">
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" type="image/svg+xml" href="./icon.svg">
     <!-- Supabase JS v2 -->
@@ -77,7 +77,7 @@
                         <i class="fa-solid fa-scissors"></i>
                     </div>
                     <div>
-                        <h1 class="text-sm font-extrabold tracking-tight leading-none">AL QAASIMI</h1>
+                        <h1 class="text-sm font-extrabold tracking-tight leading-none">Al Qaasimi tailor Pro</h1>
                         <p id="sync-status" class="text-[10px] text-amber-300 font-semibold uppercase tracking-wider">Sync: Connecting...</p>
                     </div>
                 </div>
@@ -100,7 +100,7 @@
             <div class="w-16 h-16 rounded-2xl gold-gradient flex items-center justify-center text-purple-950 shadow-2xl mb-3">
                 <i class="fa-solid fa-scissors text-2xl"></i>
             </div>
-            <h1 class="text-2xl font-extrabold tracking-tight">AL QAASIMI</h1>
+            <h1 class="text-2xl font-extrabold tracking-tight">Al Qaasimi tailor Pro</h1>
             <p class="text-xs text-amber-300 font-semibold uppercase tracking-widest mb-6">Women's Tailor Pro</p>
 
             <div class="w-full max-w-xs bg-white/10 backdrop-blur-md border border-white/20 rounded-3xl p-5 space-y-4 shadow-2xl">
@@ -215,7 +215,9 @@
             customers: [], orders: [], appointments: [], attendance: [],
             expenses: [], payments: [],
             deletedIds: EMPTY_DELETED(),
-            garmentTypes: ['Dirac fashion', 'Dirac caadi', 'Jalbaab', 'Xabaayad', 'Goono', 'Saako', 'Go Sariir']
+            garmentTypes: ['Dirac fashion', 'Dirac caadi', 'Jalbaab', 'Xabaayad', 'Goono', 'Saako', 'Go Sariir'],
+            orderIdFloor: 0,
+            wipedAt: 0
         };
 
         function sanitizeUsers(users, deletedUserIds = []) {
@@ -264,8 +266,9 @@
         }
 
         function generateNextOrderId() {
+            const resetFloor = Number(db.orderIdFloor || 0);
             const deletedOrderSet = new Set(Array.isArray(db.deletedIds?.orders) ? db.deletedIds.orders : []);
-            let maxNum = 1000;
+            let maxNum = resetFloor;
             const scanId = (id) => {
                 const m = String(id || '').match(/(\d+)/);
                 if (m) {
@@ -275,30 +278,42 @@
             };
             (db.orders || []).forEach(o => scanId(o && o.id));
             deletedOrderSet.forEach(scanId);
-            return 'AQ-' + (maxNum + 1);
+            return 'AQ-' + String(maxNum + 1).padStart(2, '0');
         }
 
         function mergeDB(localObj, remoteObj) {
             const a = localObj && typeof localObj === 'object' ? localObj : {};
             const b = remoteObj && typeof remoteObj === 'object' ? remoteObj : {};
             const base = JSON.parse(JSON.stringify(defaultDB));
-            const deletedIds = mergeDeletedIds(a.deletedIds, b.deletedIds);
-            const users = sanitizeUsers(mergeById(b.users, a.users, new Set(deletedIds.users)), deletedIds.users);
+            const wipedAtA = Number(a.wipedAt || 0);
+            const wipedAtB = Number(b.wipedAt || 0);
+            const latestWipe = Math.max(wipedAtA, wipedAtB);
+            const baseLocal = wipedAtB > wipedAtA ? { ...base, orderIdFloor: Number(b.orderIdFloor || 0), wipedAt: wipedAtB } : a;
+            const baseRemote = wipedAtA > wipedAtB ? { ...base, orderIdFloor: Number(a.orderIdFloor || 0), wipedAt: wipedAtA } : b;
+
+            const deletedIds = mergeDeletedIds(baseLocal.deletedIds, baseRemote.deletedIds);
+            const users = sanitizeUsers(mergeById(baseRemote.users, baseLocal.users, new Set(deletedIds.users)), deletedIds.users);
             const garmentTypes = Array.from(new Set([
-                ...(Array.isArray(b.garmentTypes) ? b.garmentTypes : []),
-                ...(Array.isArray(a.garmentTypes) ? a.garmentTypes : base.garmentTypes)
+                ...(Array.isArray(baseRemote.garmentTypes) ? baseRemote.garmentTypes : []),
+                ...(Array.isArray(baseLocal.garmentTypes) ? baseLocal.garmentTypes : base.garmentTypes)
             ]));
+            const orderIdFloor = latestWipe > 0
+                ? (wipedAtA >= wipedAtB ? Number(a.orderIdFloor ?? 0) : Number(b.orderIdFloor ?? 0))
+                : Math.max(Number(a.orderIdFloor ?? 0), Number(b.orderIdFloor ?? 0));
+
             return {
                 ...base,
                 users,
-                customers: mergeById(b.customers, a.customers, new Set(deletedIds.customers)),
-                orders: mergeById(b.orders, a.orders, new Set(deletedIds.orders)),
-                appointments: mergeById(b.appointments, a.appointments, new Set(deletedIds.appointments)),
-                attendance: mergeById(b.attendance, a.attendance, new Set(deletedIds.attendance)),
-                expenses: mergeById(b.expenses, a.expenses, new Set(deletedIds.expenses)),
-                payments: mergeById(b.payments, a.payments, new Set(deletedIds.payments)),
+                customers: mergeById(baseRemote.customers, baseLocal.customers, new Set(deletedIds.customers)),
+                orders: mergeById(baseRemote.orders, baseLocal.orders, new Set(deletedIds.orders)),
+                appointments: mergeById(baseRemote.appointments, baseLocal.appointments, new Set(deletedIds.appointments)),
+                attendance: mergeById(baseRemote.attendance, baseLocal.attendance, new Set(deletedIds.attendance)),
+                expenses: mergeById(baseRemote.expenses, baseLocal.expenses, new Set(deletedIds.expenses)),
+                payments: mergeById(baseRemote.payments, baseLocal.payments, new Set(deletedIds.payments)),
                 deletedIds,
-                garmentTypes
+                garmentTypes,
+                orderIdFloor,
+                wipedAt: latestWipe
             };
         }
 
@@ -582,7 +597,7 @@
         function openWhatsAppSomali(orderId) {
             const o = db.orders.find(x => x.id === orderId); if (!o) return;
             const c = getCustomer(o.customerId);
-            const msg = `Asc macaamiil qaali ah.\n\nWaxaan ku ogeysiinaynaa in dharkaagii (${o.garment} - ${o.id}) uu diyaar yahay.\n\nAL QAASIMI FASHION TAILOR`;
+            const msg = `Asc macaamiil qaali ah.\n\nWaxaan ku ogeysiinaynaa in dharkaagii (${o.garment} - ${o.id}) uu diyaar yahay.\n\nAl Qaasimi tailor Pro`;
             window.open(`https://wa.me/${c.phone.replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`, '_blank');
         }
 
@@ -823,8 +838,128 @@
         function renderCustomers() {
             return `
                 <div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-purple-950">${t('customers')}</h2><button onclick="openNewCustomerModal()" class="bg-purple-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl">+ Macmiil</button></div>
-                <div class="space-y-3">${db.customers.map(c => `<div class="bg-white p-4 rounded-2xl border border-purple-100 shadow-sm flex justify-between items-center"><div><h4 class="font-bold text-sm text-slate-900">${c.name}</h4><p class="text-xs text-slate-500"><i class="fa-solid fa-phone text-[10px] mr-1"></i>${c.phone}</p></div><div class="flex gap-1.5"><button onclick="openEditCustomerModal('${c.id}')" class="w-8 h-8 bg-amber-50 text-amber-800 rounded-xl text-xs"><i class="fa-solid fa-pen"></i></button><button onclick="deleteCustomer('${c.id}')" class="w-8 h-8 bg-rose-50 text-rose-600 rounded-xl text-xs"><i class="fa-solid fa-trash"></i></button></div></div>`).join('') || emptyState('Macaamiil ma jiraan.')}</div>
+                <div class="space-y-3">${db.customers.map(c => {
+                    const custOrders = db.orders
+                        .filter(o => o.customerId === c.id)
+                        .slice()
+                        .sort((a, b) => {
+                            const pa = parseOrderTimestamp(a);
+                            const pb = parseOrderTimestamp(b);
+                            if (pb.dateTs !== pa.dateTs) return pb.dateTs - pa.dateTs;
+                            return pb.idNum - pa.idNum;
+                        });
+                    const totalPrice = custOrders.reduce((s, o) => s + Number(o.price || 0), 0);
+                    const totalPaid = custOrders.reduce((s, o) => s + Number(o.deposit || 0), 0);
+                    const totalBal = Math.max(0, totalPrice - totalPaid);
+                    return `
+                        <div class="bg-white p-4 rounded-2xl border border-purple-100 shadow-sm space-y-2.5">
+                            <div class="flex justify-between items-start gap-2">
+                                <div>
+                                    <h4 class="font-bold text-sm text-slate-900">${c.name}</h4>
+                                    <p class="text-xs text-slate-500"><i class="fa-solid fa-phone text-[10px] mr-1"></i>${c.phone}</p>
+                                    <p class="text-[11px] text-purple-800 font-semibold mt-1">
+                                        ${custOrders.length} Dalab • Wadarta: $${totalPrice.toFixed(2)} • Harsan: <span class="${totalBal > 0 ? 'text-rose-600' : 'text-emerald-600'}">$${totalBal.toFixed(2)}</span>
+                                    </p>
+                                </div>
+                                <div class="flex gap-1.5 shrink-0">
+                                    <button onclick="openCustomerOrdersHistoryModal('${c.id}')" class="px-2.5 h-8 bg-purple-900 text-white rounded-xl text-[11px] font-bold flex items-center gap-1" title="Taariikhda Dalabaadka"><i class="fa-solid fa-clock-rotate-left"></i><span>Dalabyada</span></button>
+                                    <button onclick="openEditCustomerModal('${c.id}')" class="w-8 h-8 bg-amber-50 text-amber-800 rounded-xl text-xs"><i class="fa-solid fa-pen"></i></button>
+                                    <button onclick="deleteCustomer('${c.id}')" class="w-8 h-8 bg-rose-50 text-rose-600 rounded-xl text-xs"><i class="fa-solid fa-trash"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('') || emptyState('Macaamiil ma jiraan.')}</div>
             `;
+        }
+
+        function openCustomerOrdersHistoryModal(customerId) {
+            const c = getCustomer(customerId);
+            const custOrders = db.orders
+                .filter(o => o.customerId === customerId)
+                .slice()
+                .sort((a, b) => {
+                    const pa = parseOrderTimestamp(a);
+                    const pb = parseOrderTimestamp(b);
+                    if (pb.dateTs !== pa.dateTs) return pb.dateTs - pa.dateTs;
+                    return pb.idNum - pa.idNum;
+                });
+
+            const totalPrice = custOrders.reduce((s, o) => s + Number(o.price || 0), 0);
+            const totalPaid = custOrders.reduce((s, o) => s + Number(o.deposit || 0), 0);
+            const totalBal = Math.max(0, totalPrice - totalPaid);
+
+            const cardsHtml = custOrders.length ? custOrders.map(o => {
+                const m = o.measurements || c.measurements || {};
+                const bal = Math.max(0, Number(o.price || 0) - Number(o.deposit || 0));
+                const emp = getUser(o.assignedTo);
+                const safePhoto = o.garmentPhoto && (o.garmentPhoto.startsWith('data:image/') || o.garmentPhoto.startsWith('http'));
+                return `
+                    <div class="bg-slate-50 border border-purple-100 rounded-2xl p-3.5 space-y-2 text-xs">
+                        <div class="flex justify-between items-start gap-2">
+                            <div class="flex gap-2.5 items-start">
+                                ${safePhoto ? `<img src="${o.garmentPhoto}" onerror="this.style.display='none'" class="w-12 h-12 rounded-xl object-cover border border-purple-200 shrink-0" alt="Garment">` : ''}
+                                <div>
+                                    <p class="text-[10px] font-bold text-purple-700">${o.id}</p>
+                                    <h5 class="font-extrabold text-slate-900">${o.garment}</h5>
+                                    <p class="text-[11px] text-slate-500">Shaqaale: <b class="text-purple-900">${emp.name}</b></p>
+                                </div>
+                            </div>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${statusColor(o.status)}">${o.status}</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-1.5 text-[10px] bg-white p-2 rounded-xl border border-purple-50">
+                            <div>Keenay: <b>${o.orderDate || '-'}</b></div>
+                            <div>Diyaar: <b>${o.dueDate || '-'}</b></div>
+                            <div>Qaatay: <b>${o.pickedUpDate || 'Maya'}</b></div>
+                        </div>
+                        ${isAdmin() ? `
+                            <div class="flex justify-between items-center text-[11px] bg-white px-2.5 py-1.5 rounded-xl border border-purple-50">
+                                <span>Qiimaha: <b>$${Number(o.price || 0).toFixed(2)}</b></span>
+                                <span>Hormaris: <b class="text-emerald-700">$${Number(o.deposit || 0).toFixed(2)}</b></span>
+                                <span>Harsan: <b class="${bal > 0 ? 'text-rose-600' : 'text-emerald-600'}">$${bal.toFixed(2)}</b></span>
+                            </div>
+                        ` : ''}
+                        <div class="grid grid-cols-3 gap-1 text-[10px] text-slate-600">
+                            <span class="bg-white px-2 py-1 rounded-lg">Garab: <b>${m.shoulder || '-'}</b></span>
+                            <span class="bg-white px-2 py-1 rounded-lg">Laab: <b>${m.bust || '-'}</b></span>
+                            <span class="bg-white px-2 py-1 rounded-lg">Dhex: <b>${m.waist || '-'}</b></span>
+                            <span class="bg-white px-2 py-1 rounded-lg">Misig: <b>${m.hip || '-'}</b></span>
+                            <span class="bg-white px-2 py-1 rounded-lg">Gacan: <b>${m.sleeve || '-'}</b></span>
+                            <span class="bg-white px-2 py-1 rounded-lg">Dherer: <b>${m.length || '-'}</b></span>
+                        </div>
+                        ${o.notes ? `<p class="text-[11px] text-slate-600 bg-white p-2 rounded-xl border border-purple-50"><b>Faahfaahin:</b> ${o.notes}</p>` : ''}
+                        <div class="flex gap-1.5 pt-1">
+                            <button onclick="viewOrderDetails('${o.id}')" class="flex-1 bg-purple-900 text-white font-bold py-1.5 rounded-xl text-[11px]">Fur Faahfaahin Buuxda</button>
+                            ${isAdmin() && bal > 0 ? `<button onclick="openAddPaymentModal('${o.id}')" class="gold-gradient text-purple-950 font-extrabold px-3 py-1.5 rounded-xl text-[11px]">+ Lacag</button>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('') : emptyState('Macmiilkan weli dalab ma samayn.');
+
+            openModal(`Dalabyada ${c.name}`, `
+                <div class="space-y-3">
+                    <div class="purple-gradient text-white p-3.5 rounded-2xl flex justify-between items-center text-xs">
+                        <div>
+                            <p class="font-extrabold">${c.name}</p>
+                            <p class="text-[11px] text-purple-200">${c.phone || '-'} • ${custOrders.length} Dalab</p>
+                        </div>
+                        ${isAdmin() ? `
+                            <div class="text-right">
+                                <p class="text-[10px] text-amber-300 font-bold">Harsan</p>
+                                <p class="text-sm font-extrabold">$${totalBal.toFixed(2)}</p>
+                            </div>
+                        ` : ''}
+                    </div>
+                    ${isAdmin() ? `
+                        <div class="grid grid-cols-3 gap-2 text-center text-[11px]">
+                            <div class="bg-purple-50 p-2 rounded-xl"><p class="text-slate-500">Wadarta</p><b class="text-purple-950">$${totalPrice.toFixed(2)}</b></div>
+                            <div class="bg-emerald-50 p-2 rounded-xl"><p class="text-slate-500">La Bixiyey</p><b class="text-emerald-700">$${totalPaid.toFixed(2)}</b></div>
+                            <div class="bg-rose-50 p-2 rounded-xl"><p class="text-slate-500">Harsan</p><b class="text-rose-700">$${totalBal.toFixed(2)}</b></div>
+                        </div>
+                    ` : ''}
+                    <div class="space-y-2.5">${cardsHtml}</div>
+                </div>
+            `);
         }
 
         function renderEmployees() {
@@ -871,8 +1006,6 @@
                     <h2 class="text-base font-extrabold text-purple-950">${t('payments')} (USD $)</h2>
                     <span class="text-[10px] font-bold bg-purple-100 text-purple-900 px-2.5 py-1 rounded-full">${customerGroups.length} Macaamiil</span>
                 </div>
-
-                <!-- FINAL TOTAL SUMMARY -->
                 <div class="purple-gradient text-white p-4 rounded-3xl shadow-md space-y-2.5">
                     <div class="flex justify-between items-center">
                         <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Final Total / Wadarta Guud</span>
@@ -889,8 +1022,6 @@
                         </div>
                     </div>
                 </div>
-
-                <!-- PER-CUSTOMER PAYMENT CARDS -->
                 <div class="space-y-3">
                     ${customerGroups.map(g => {
                         const firstDueOrder = g.orders.find(o => (Number(o.price || 0) - Number(o.deposit || 0)) > 0);
@@ -910,15 +1041,6 @@
                                     <div><p class="text-[10px] text-slate-400">La Bixiyey</p><b class="text-emerald-700">$${g.totalPaid.toFixed(2)}</b></div>
                                     <div><p class="text-[10px] text-slate-400">Maqan</p><b class="text-rose-700">$${g.totalDue.toFixed(2)}</b></div>
                                 </div>
-                                <div class="space-y-1 text-[11px] text-slate-600">
-                                    ${g.orders.map(o => {
-                                        const oBal = Math.max(0, Number(o.price || 0) - Number(o.deposit || 0));
-                                        return `<div class="flex justify-between items-center bg-purple-50/50 px-2.5 py-1.5 rounded-lg">
-                                            <span><b>${o.id}</b> • ${o.garment}</span>
-                                            <span>Paid: <b class="text-emerald-700">$${Number(o.deposit||0).toFixed(2)}</b> / Maqan: <b class="${oBal>0?'text-rose-600':'text-emerald-600'}">$${oBal.toFixed(2)}</b></span>
-                                        </div>`;
-                                    }).join('')}
-                                </div>
                                 ${firstDueOrder ? `<button onclick="openAddPaymentModal('${firstDueOrder.id}')" class="w-full gold-gradient text-purple-950 font-bold py-2 rounded-xl text-xs">+ Diiwaangeli Lacag Bixin (${firstDueOrder.id})</button>` : ''}
                             </div>
                         `;
@@ -930,9 +1052,7 @@
         // --- Attendance with Errand / Break & Return Sessions ---
         function normalizeAttendanceSessions(rec) {
             if (Array.isArray(rec.sessions) && rec.sessions.length) return rec.sessions;
-            if (rec.checkIn) {
-                return [{ in: rec.checkIn, out: rec.checkOut || '', note: rec.note || '' }];
-            }
+            if (rec.checkIn) return [{ in: rec.checkIn, out: rec.checkOut || '', note: rec.note || '' }];
             return [];
         }
 
@@ -1004,8 +1124,8 @@
                                     <div class="flex items-center gap-1.5">
                                         <span class="text-[10px] font-bold bg-purple-50 text-purple-900 px-2.5 py-1 rounded-full">${hrs} hrs</span>
                                         ${isAdmin() ? `
-                                            <button onclick="openEditAttendanceModal('${a.id}')" class="w-7 h-7 bg-amber-50 text-amber-800 rounded-lg text-[11px]" title="Wax ka beddel"><i class="fa-solid fa-pen"></i></button>
-                                            <button onclick="deleteAttendance('${a.id}')" class="w-7 h-7 bg-rose-50 text-rose-600 rounded-lg text-[11px]" title="Tirtir"><i class="fa-solid fa-trash"></i></button>
+                                            <button onclick="openEditAttendanceModal('${a.id}')" class="w-7 h-7 bg-amber-50 text-amber-800 rounded-lg text-[11px]"><i class="fa-solid fa-pen"></i></button>
+                                            <button onclick="deleteAttendance('${a.id}')" class="w-7 h-7 bg-rose-50 text-rose-600 rounded-lg text-[11px]"><i class="fa-solid fa-trash"></i></button>
                                         ` : ''}
                                     </div>
                                 </div>
@@ -1046,8 +1166,7 @@
             e.preventDefault(); if (!isAdmin()) return;
             const userId = val('aa-user'), date = val('aa-date'), inTime = val('aa-in'), outTime = val('aa-out'), note = val('aa-note');
             if (!userId || !date || !inTime) return;
-            const sessions = [{ in: inTime, out: outTime, note }];
-            db.attendance.push({ id: 'at_' + Date.now(), userId, date, checkIn: inTime, checkOut: outTime, sessions });
+            db.attendance.push({ id: 'at_' + Date.now(), userId, date, checkIn: inTime, checkOut: outTime, sessions: [{ in: inTime, out: outTime, note }] });
             saveDB(); closeModal(); navigate('attendance'); showToast('Xaadirin waa la daray!');
         }
 
@@ -1076,17 +1195,9 @@
             const rec = db.attendance.find(a => a.id === id); if (!rec) return;
             const date = val('ea-date'), inTime = val('ea-in'), outTime = val('ea-out'), note = val('ea-note');
             const sessions = normalizeAttendanceSessions(rec);
-            if (sessions.length <= 1) {
-                rec.sessions = [{ in: inTime, out: outTime, note }];
-            } else {
-                sessions[0].in = inTime;
-                sessions[sessions.length - 1].out = outTime;
-                if (note) sessions[sessions.length - 1].note = note;
-                rec.sessions = sessions;
-            }
-            rec.date = date;
-            rec.checkIn = inTime;
-            rec.checkOut = outTime;
+            if (sessions.length <= 1) rec.sessions = [{ in: inTime, out: outTime, note }];
+            else { sessions[0].in = inTime; sessions[sessions.length - 1].out = outTime; if (note) sessions[sessions.length - 1].note = note; rec.sessions = sessions; }
+            rec.date = date; rec.checkIn = inTime; rec.checkOut = outTime;
             saveDB(); closeModal(); navigate('attendance'); showToast('Xaadirinta waa la cusboonaysiiyey!');
         }
 
@@ -1099,38 +1210,27 @@
 
         function doCheckIn() {
             if (isAdmin()) return;
-            const now = new Date();
-            const today = now.toISOString().split('T')[0];
-            const timeStr = now.toTimeString().slice(0, 5);
+            const now = new Date(), today = now.toISOString().split('T')[0], timeStr = now.toTimeString().slice(0, 5);
             const note = (document.getElementById('att-note')?.value || '').trim();
             let rec = db.attendance.find(a => a.userId === currentUser.id && a.date === today);
-            if (!rec) {
-                rec = { id: 'at_' + Date.now(), userId: currentUser.id, date: today, checkIn: timeStr, checkOut: '', sessions: [] };
-                db.attendance.push(rec);
-            }
+            if (!rec) { rec = { id: 'at_' + Date.now(), userId: currentUser.id, date: today, checkIn: timeStr, checkOut: '', sessions: [] }; db.attendance.push(rec); }
             const sessions = normalizeAttendanceSessions(rec);
             sessions.push({ in: timeStr, out: '', note });
-            rec.sessions = sessions;
-            rec.checkIn = sessions[0].in;
-            rec.checkOut = '';
+            rec.sessions = sessions; rec.checkIn = sessions[0].in; rec.checkOut = '';
             saveDB(); navigate('attendance'); showToast(`Check-In: ${timeStr}`);
         }
 
         function doCheckOut() {
             if (isAdmin()) return;
-            const now = new Date();
-            const today = now.toISOString().split('T')[0];
-            const timeStr = now.toTimeString().slice(0, 5);
+            const now = new Date(), today = now.toISOString().split('T')[0], timeStr = now.toTimeString().slice(0, 5);
             const note = (document.getElementById('att-note')?.value || '').trim();
             const rec = db.attendance.find(a => a.userId === currentUser.id && a.date === today);
             if (!rec) return;
             const sessions = normalizeAttendanceSessions(rec);
             const openIdx = sessions.findIndex(s => s.in && !s.out);
             if (openIdx === -1) return;
-            sessions[openIdx].out = timeStr;
-            if (note) sessions[openIdx].note = note;
-            rec.sessions = sessions;
-            rec.checkOut = timeStr;
+            sessions[openIdx].out = timeStr; if (note) sessions[openIdx].note = note;
+            rec.sessions = sessions; rec.checkOut = timeStr;
             saveDB(); navigate('attendance'); showToast(`Check-Out: ${timeStr}`);
         }
 
@@ -1174,7 +1274,6 @@
                         </form>
                     </div>
                     <div class="bg-white p-4 rounded-2xl border border-purple-100 space-y-2"><h3 class="text-xs font-bold text-purple-950">Ku rakib Telefoonka</h3><p class="text-[11px] text-slate-600">Android Chrome: <b>⋮</b> → <b>Install app</b>.<br>iPhone Safari: <b>Share</b> → <b>Add to Home Screen</b>.</p></div>
-                    <div class="bg-white p-4 rounded-2xl border border-purple-100"><button onclick="resetApp()" class="w-full bg-rose-50 text-rose-700 font-bold py-2.5 rounded-xl text-xs">Reset App</button></div>
                 ` : ''}
             `;
         }
@@ -1197,8 +1296,7 @@
             const pin = document.getElementById('emp-new-pin').value.trim();
             const emp = db.users.find(u => u.id === empId && u.role === 'employee');
             if (!emp || pin.length < 4) return;
-            emp.pin = pin;
-            saveDB(); populateLogin(); navigate('settings'); showToast(`PIN-ka ${emp.name} waa la beddelay!`);
+            emp.pin = pin; saveDB(); populateLogin(); navigate('settings'); showToast(`PIN-ka ${emp.name} waa la beddelay!`);
         }
 
         // --- Modals & Actions ---
@@ -1256,8 +1354,7 @@
         }
 
         function openPickupDateModal(id) {
-            const o = db.orders.find(x => x.id === id);
-            if (!o) return;
+            const o = db.orders.find(x => x.id === id); if (!o) return;
             const today = new Date().toISOString().split('T')[0];
             openModal(`Taariikhda La Qaatay - ${id}`, `
                 <form onsubmit="savePickupDate(event,'${id}')" class="space-y-3 text-xs">
@@ -1271,8 +1368,7 @@
 
         function savePickupDate(e, id) {
             e.preventDefault();
-            const o = db.orders.find(x => x.id === id);
-            if (!o) return;
+            const o = db.orders.find(x => x.id === id); if (!o) return;
             o.pickedUpDate = document.getElementById('pu-date').value;
             if (document.getElementById('pu-mark-done').checked) o.status = 'Picked Up / Delivered';
             saveDB(); closeModal(); navigate(currentView, orderFilter); showToast('Taariikhda la qaatay waa la kaydiyey');
@@ -1350,7 +1446,7 @@
                 assignedTo: val('no-emp'), orderDate: val('no-order-date') || new Date().toISOString().split('T')[0], dueDate: val('no-due'), pickedUpDate: '',
                 price: Number(val('no-price')), deposit: Number(val('no-dep')) || 0, status: 'New Order', notes: val('no-notes'), measurements
             });
-            pendingOrderPhoto = ''; saveDB(); closeModal(); navigate('orders', 'all'); showToast('Dalab cusub waa la kaydiyey!');
+            pendingOrderPhoto = ''; saveDB(); closeModal(); navigate('orders', 'all'); showToast(`Dalab cusub (${newOrderId}) waa la kaydiyey!`);
         }
         const val = (id) => (document.getElementById(id)?.value || '').trim();
 
@@ -1358,6 +1454,94 @@
         function saveNewCustomer(e) { e.preventDefault(); db.customers.push({ id: 'c_'+Date.now(), name: val('nc-name'), phone: val('nc-phone'), measurements: {} }); saveDB(); closeModal(); navigate('customers'); }
         function openEditCustomerModal(id) { const c = db.customers.find(x => x.id === id); if (!c) return; openModal('Wax ka beddel Macmiilka', `<form onsubmit="saveEditCustomer(event,'${id}')" class="space-y-3 text-xs"><input id="ec-name" required value="${c.name.replace(/"/g,'&quot;')}" class="w-full border rounded-xl p-2.5"><input id="ec-phone" required value="${c.phone.replace(/"/g,'&quot;')}" class="w-full border rounded-xl p-2.5"><button class="w-full gold-gradient text-purple-950 font-extrabold py-3 rounded-xl">Kaydi Isbeddelka</button></form>`); }
         function saveEditCustomer(e, id) { e.preventDefault(); const c = db.customers.find(x => x.id === id); if (!c) return; c.name = val('ec-name'); c.phone = val('ec-phone'); saveDB(); closeModal(); navigate('customers'); showToast('Macmiilka waa la cusboonaysiiyey!'); }
+
+        function deleteCustomer(id) {
+            if (!isAdmin()) return;
+            markDeleted('customers', id);
+            db.customers = db.customers.filter(c => c.id !== id);
+            saveDB(); navigate('customers'); showToast('Macmiilka waa la tirtiray');
+        }
+
+        function openNewEmployeeModal() {
+            if (!isAdmin()) return;
+            openModal('Shaqaale Cusub', `<form onsubmit="saveNewEmployee(event)" class="space-y-3 text-xs"><input id="ne-name" required placeholder="Magaca Shaqaalaha" class="w-full border rounded-xl p-2.5"><input id="ne-pin" required minlength="4" inputmode="numeric" placeholder="PIN Code (4+ digits)" class="w-full border rounded-xl p-2.5"><button class="w-full bg-purple-900 text-white font-bold py-3 rounded-xl">Kaydi</button></form>`);
+        }
+        function saveNewEmployee(e) {
+            e.preventDefault(); if (!isAdmin()) return;
+            const id = 'emp_' + Date.now();
+            unmarkDeleted('users', id);
+            db.users.push({ id, name: val('ne-name'), role: 'employee', pin: val('ne-pin'), active: true, phone: '' });
+            saveDB(); closeModal(); populateLogin(); navigate('employees'); showToast('Shaqaale waa la daray!');
+        }
+        function toggleEmployeeActive(id) {
+            if (!isAdmin()) return;
+            const u = db.users.find(x => x.id === id); if (!u) return;
+            u.active = u.active === false ? true : false;
+            saveDB(); populateLogin(); navigate('employees');
+        }
+        function deleteEmployee(id) {
+            if (!isAdmin()) return;
+            markDeleted('users', id);
+            db.users = db.users.filter(u => u.id !== id);
+            saveDB(); populateLogin(); navigate('employees'); showToast('Shaqaalaha waa la tirtiray');
+        }
+
+        function openNewAppointmentModal() {
+            if (!isAdmin()) return;
+            openModal('Ballan Cusub', `<form onsubmit="saveNewAppointment(event)" class="space-y-3 text-xs"><select id="na-cust" class="w-full border rounded-xl p-2.5 bg-white">${db.customers.map(c=>`<option value="${c.id}">${c.name}</option>`).join('')}</select><input id="na-date" type="date" required value="${new Date().toISOString().split('T')[0]}" class="w-full border rounded-xl p-2.5"><input id="na-time" type="time" required value="10:00" class="w-full border rounded-xl p-2.5"><input id="na-reason" required placeholder="Sababta ballanta" class="w-full border rounded-xl p-2.5"><button class="w-full bg-purple-900 text-white font-bold py-3 rounded-xl">Kaydi</button></form>`);
+        }
+        function saveNewAppointment(e) {
+            e.preventDefault(); if (!isAdmin()) return;
+            db.appointments.push({ id: 'ap_' + Date.now(), customerId: val('na-cust'), date: val('na-date'), time: val('na-time'), reason: val('na-reason'), status: 'Scheduled' });
+            saveDB(); closeModal(); navigate('appointments');
+        }
+        function deleteAppointment(id) {
+            if (!isAdmin()) return;
+            markDeleted('appointments', id);
+            db.appointments = db.appointments.filter(a => a.id !== id);
+            saveDB(); navigate('appointments'); showToast('Ballanka waa la tirtiray');
+        }
+
+        function openAddPaymentModal(orderId) {
+            if (!isAdmin()) return;
+            const o = db.orders.find(x => x.id === orderId); if (!o) return;
+            const bal = Math.max(0, Number(o.price || 0) - Number(o.deposit || 0));
+            openModal(`Lacag Bixin - ${orderId}`, `<form onsubmit="savePayment(event,'${orderId}')" class="space-y-3 text-xs"><p class="text-slate-600">Harsan: <b class="text-rose-600">$${bal.toFixed(2)}</b></p><input id="pay-amt" type="number" step="0.01" min="0.01" max="${bal}" required value="${bal.toFixed(2)}" class="w-full border rounded-xl p-2.5"><button class="w-full gold-gradient text-purple-950 font-extrabold py-3 rounded-xl">Kaydi Lacagta</button></form>`);
+        }
+        function savePayment(e, orderId) {
+            e.preventDefault(); if (!isAdmin()) return;
+            const amt = Number(val('pay-amt')); const o = db.orders.find(x => x.id === orderId); if (!o || amt <= 0) return;
+            o.deposit = Number(o.deposit || 0) + amt;
+            db.payments.push({ id: 'pay_' + Date.now(), orderId, amount: amt, date: new Date().toISOString().split('T')[0] });
+            saveDB(); closeModal(); navigate(currentView, orderFilter); showToast('Lacag bixinta waa la diiwaangeliyey');
+        }
+
+        function openAddExpenseModal() {
+            if (!isAdmin()) return;
+            openModal('Kharash Cusub', `<form onsubmit="saveExpense(event)" class="space-y-3 text-xs"><input id="ex-cat" required placeholder="Nooca (tusaale: Maro & Agab)" class="w-full border rounded-xl p-2.5"><input id="ex-desc" required placeholder="Faahfaahin" class="w-full border rounded-xl p-2.5"><input id="ex-amt" type="number" step="0.01" min="0.01" required placeholder="Lacagta ($)" class="w-full border rounded-xl p-2.5"><button class="w-full bg-purple-900 text-white font-bold py-3 rounded-xl">Kaydi</button></form>`);
+        }
+        function saveExpense(e) {
+            e.preventDefault(); if (!isAdmin()) return;
+            db.expenses.push({ id: 'ex_' + Date.now(), category: val('ex-cat'), desc: val('ex-desc'), amount: Number(val('ex-amt')), date: new Date().toISOString().split('T')[0] });
+            saveDB(); closeModal(); navigate('expenses'); showToast('Kharashka waa la kaydiyey');
+        }
+        function openEditExpenseModal(id) {
+            if (!isAdmin()) return;
+            const ex = db.expenses.find(x => x.id === id); if (!ex) return;
+            openModal('Wax ka beddel Kharashka', `<form onsubmit="saveEditExpense(event,'${id}')" class="space-y-3 text-xs"><input id="eex-cat" required value="${ex.category.replace(/"/g,'&quot;')}" class="w-full border rounded-xl p-2.5"><input id="eex-desc" required value="${ex.desc.replace(/"/g,'&quot;')}" class="w-full border rounded-xl p-2.5"><input id="eex-amt" type="number" step="0.01" min="0.01" required value="${ex.amount}" class="w-full border rounded-xl p-2.5"><button class="w-full gold-gradient text-purple-950 font-extrabold py-3 rounded-xl">Kaydi Isbeddelka</button></form>`);
+        }
+        function saveEditExpense(e, id) {
+            e.preventDefault(); if (!isAdmin()) return;
+            const ex = db.expenses.find(x => x.id === id); if (!ex) return;
+            ex.category = val('eex-cat'); ex.desc = val('eex-desc'); ex.amount = Number(val('eex-amt'));
+            saveDB(); closeModal(); navigate('expenses'); showToast('Kharashka waa la cusboonaysiiyey');
+        }
+        function deleteExpense(id) {
+            if (!isAdmin()) return;
+            markDeleted('expenses', id);
+            db.expenses = db.expenses.filter(e => e.id !== id);
+            saveDB(); navigate('expenses'); showToast('Kharashka waa la tirtiray');
+        }
 
         function deleteOrder(id) {
             if (!isAdmin()) return;
@@ -1367,87 +1551,18 @@
             db.payments = db.payments.filter(p => p.orderId !== id);
             saveDB(); navigate(currentView, orderFilter); showToast('Dalabka waa la tirtiray');
         }
-        function deleteCustomer(id) {
-            if (!isAdmin()) return;
-            markDeleted('customers', id);
-            db.customers = db.customers.filter(c => c.id !== id);
-            saveDB(); navigate('customers'); showToast('Macmiilka waa la tirtiray');
-        }
 
-        function openNewEmployeeModal() { openModal('Employee Admin Cusub', `<form onsubmit="saveNewEmployee(event)" class="space-y-3 text-xs"><input id="ne-name" required placeholder="Magaca" class="w-full border rounded-xl p-2.5"><input id="ne-pin" required placeholder="PIN (4 lambar)" inputmode="numeric" class="w-full border rounded-xl p-2.5"><button class="w-full bg-purple-900 text-white font-bold py-2.5 rounded-xl">Kaydi</button></form>`); }
-        function saveNewEmployee(e) { e.preventDefault(); db.users.push({ id: 'emp_'+Date.now(), name: val('ne-name'), role: 'employee', pin: val('ne-pin'), active: true }); saveDB(); populateLogin(); closeModal(); navigate(currentView === 'settings' ? 'settings' : 'employees'); showToast('Employee Admin waa la daray!'); }
-        function toggleEmployeeActive(id) { const u = db.users.find(x => x.id === id); u.active = u.active === false ? true : false; saveDB(); populateLogin(); navigate('employees'); }
-        function deleteEmployee(id) {
-            if (!isAdmin()) return;
-            markDeleted('users', id);
-            db.users = db.users.filter(u => !(u.id === id && u.role === 'employee'));
-            db.orders.forEach(o => { if (o.assignedTo === id) o.assignedTo = ''; });
-            saveDB(); populateLogin(); navigate('employees'); showToast('Shaqaalaha waa la tirtiray');
-        }
-
-        function openNewAppointmentModal() {
-            const today = new Date().toISOString().split('T')[0];
-            openModal('Ballan Cusub', `
-                <form onsubmit="saveAppointment(event)" class="space-y-3 text-xs">
-                    <select id="ap-c" class="w-full border rounded-xl p-2.5 bg-white">${db.customers.length ? db.customers.map(c => `<option value="${c.id}">${c.name}</option>`).join('') : `<option value="">Marka hore macmiil ku dar</option>`}</select>
-                    <div class="grid grid-cols-2 gap-2">
-                        <input id="ap-d" type="date" required value="${today}" class="border rounded-xl p-2.5">
-                        <input id="ap-t" type="time" required value="10:00" class="border rounded-xl p-2.5">
-                    </div>
-                    <input id="ap-r" required placeholder="Sababta ballanta..." class="w-full border rounded-xl p-2.5">
-                    <button class="w-full bg-purple-900 text-white font-bold py-2.5 rounded-xl">Kaydi</button>
-                </form>
-            `);
-        }
-        function saveAppointment(e) { e.preventDefault(); if (!val('ap-c')) return; db.appointments.unshift({ id: 'a_'+Date.now(), customerId: val('ap-c'), date: val('ap-d'), time: val('ap-t'), reason: val('ap-r'), status: 'Scheduled' }); saveDB(); closeModal(); navigate('appointments'); }
-        function deleteAppointment(id) {
-            if (!isAdmin()) return;
-            markDeleted('appointments', id);
-            db.appointments = db.appointments.filter(a => a.id !== id);
-            saveDB(); navigate('appointments'); showToast('Ballanka waa la tirtiray');
-        }
-
-        function openAddPaymentModal(oid) { const o = db.orders.find(x => x.id === oid); const bal = Number(o.price) - Number(o.deposit); openModal(`Lacag Bixin - ${oid}`, `<form onsubmit="savePayment(event,'${oid}')" class="space-y-3 text-xs"><p>Harsan: <b class="text-rose-600">$${bal.toFixed(2)}</b></p><input id="pay-amt" type="number" step="0.01" max="${bal}" min="0.01" required value="${bal.toFixed(2)}" class="w-full border rounded-xl p-2.5"><button class="w-full gold-gradient text-purple-950 font-bold py-2.5 rounded-xl">Xaqiiji</button></form>`); }
-        function savePayment(e, oid) { e.preventDefault(); const amt = Number(val('pay-amt')); const o = db.orders.find(x => x.id === oid); o.deposit = Number(o.deposit) + amt; db.payments.push({ id: 'p_'+Date.now(), orderId: oid, amount: amt, date: new Date().toISOString().split('T')[0] }); saveDB(); closeModal(); navigate('payments'); }
-
-        function openAddExpenseModal() { openModal('Kharash Cusub', `<form onsubmit="saveExpense(event)" class="space-y-3 text-xs"><select id="ex-c" class="w-full border rounded-xl p-2.5"><option>Maro & Agab</option><option>Kiro</option><option>Koronto</option><option>Mushahar</option><option>Dayactir</option><option>Kale</option></select><input id="ex-d" required placeholder="Faahfaahin" class="w-full border rounded-xl p-2.5"><input id="ex-a" type="number" step="0.01" min="0.01" required placeholder="Lacagta ($)" class="w-full border rounded-xl p-2.5"><button class="w-full bg-purple-900 text-white font-bold py-2.5 rounded-xl">Kaydi</button></form>`); }
-        function saveExpense(e) { e.preventDefault(); db.expenses.push({ id: 'e_'+Date.now(), category: val('ex-c'), desc: val('ex-d'), amount: Number(val('ex-a')), date: new Date().toISOString().split('T')[0] }); saveDB(); closeModal(); navigate('expenses'); }
-        function openEditExpenseModal(id) {
-            const ex = db.expenses.find(x => x.id === id); if (!ex) return;
-            openModal('Wax ka beddel Kharashka', `<form onsubmit="saveEditExpense(event,'${id}')" class="space-y-3 text-xs"><select id="ee-c" class="w-full border rounded-xl p-2.5">${['Maro & Agab','Kiro','Koronto','Mushahar','Dayactir','Kale'].map(c => `<option ${c===ex.category?'selected':''}>${c}</option>`).join('')}</select><input id="ee-d" required value="${String(ex.desc||'').replace(/"/g,'&quot;')}" class="w-full border rounded-xl p-2.5"><input id="ee-a" type="number" step="0.01" min="0.01" required value="${Number(ex.amount||0)}" class="w-full border rounded-xl p-2.5"><button class="w-full gold-gradient text-purple-950 font-extrabold py-2.5 rounded-xl">Kaydi Isbeddelka</button></form>`);
-        }
-        function saveEditExpense(e, id) {
-            e.preventDefault(); const ex = db.expenses.find(x => x.id === id); if (!ex) return;
-            ex.category = val('ee-c'); ex.desc = val('ee-d'); ex.amount = Number(val('ee-a'));
-            saveDB(); closeModal(); navigate('expenses'); showToast('Kharashka waa la cusboonaysiiyey!');
-        }
-        function deleteExpense(id) {
-            if (!isAdmin()) return;
-            markDeleted('expenses', id);
-            db.expenses = db.expenses.filter(e => e.id !== id);
-            saveDB(); navigate('expenses'); showToast('Kharashka waa la tirtiray');
-        }
-        function resetApp() {
-            const prevDeleted = mergeDeletedIds(EMPTY_DELETED(), db.deletedIds);
-            db.users.filter(u => u.role === 'employee').forEach(u => prevDeleted.users.push(u.id));
-            db.customers.forEach(c => prevDeleted.customers.push(c.id));
-            db.orders.forEach(o => prevDeleted.orders.push(o.id));
-            db.appointments.forEach(a => prevDeleted.appointments.push(a.id));
-            db.attendance.forEach(a => prevDeleted.attendance.push(a.id));
-            db.expenses.forEach(e => prevDeleted.expenses.push(e.id));
-            db.payments.forEach(p => prevDeleted.payments.push(p.id));
-            db = JSON.parse(JSON.stringify(defaultDB));
-            db.deletedIds = mergeDeletedIds(EMPTY_DELETED(), prevDeleted);
-            localStorage.removeItem(DB_KEY);
-            saveDB(); populateLogin(); navigate('dashboard');
-        }
         function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.classList.remove('opacity-0'); setTimeout(() => t.classList.add('opacity-0'), 2200); }
 
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDB(); else pullFromSupabase(true); });
         window.addEventListener('pagehide', saveDB);
         window.onload = function() {
             populateLogin(); applyI18n(); initSupabaseSync();
-            if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('./service-worker.js')
+                    .then((reg) => reg.update().catch(() => {}))
+                    .catch(() => {});
+            }
         };
     </script>
 </body>
