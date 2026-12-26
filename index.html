@@ -266,19 +266,25 @@
         }
 
         function generateNextOrderId() {
-            const resetFloor = Number(db.orderIdFloor || 0);
-            const deletedOrderSet = new Set(Array.isArray(db.deletedIds?.orders) ? db.deletedIds.orders : []);
-            let maxNum = resetFloor;
-            const scanId = (id) => {
-                const m = String(id || '').match(/(\d+)/);
+            const activeOrderIds = new Set((db.orders || []).map(o => o && o.id).filter(Boolean));
+            const deletedOrderIds = new Set(Array.isArray(db.deletedIds?.orders) ? db.deletedIds.orders : []);
+            let maxNum = 0;
+            // Kaliya xisaabi dalabaadka hadda jira (< 1000) si AQ-1001 hore uusan u dhigin bilowga 1002
+            (db.orders || []).forEach(o => {
+                const m = String(o && o.id || '').match(/^AQ-(\d+)$/i);
                 if (m) {
                     const n = Number(m[1]);
-                    if (Number.isFinite(n) && n > maxNum) maxNum = n;
+                    if (Number.isFinite(n) && n > 0 && n < 1000 && n > maxNum) maxNum = n;
                 }
-            };
-            (db.orders || []).forEach(o => scanId(o && o.id));
-            deletedOrderSet.forEach(scanId);
-            return 'AQ-' + String(maxNum + 1).padStart(2, '0');
+            });
+            let nextNum = maxNum + 1;
+            let candidate = 'AQ-' + String(nextNum).padStart(2, '0');
+            // Haddii AQ-01 uu horay u jiray ama u tirsanaa, horay u soco (AQ-02, AQ-03...)
+            while (activeOrderIds.has(candidate) || deletedOrderIds.has(candidate)) {
+                nextNum++;
+                candidate = 'AQ-' + String(nextNum).padStart(2, '0');
+            }
+            return candidate;
         }
 
         function mergeDB(localObj, remoteObj) {
