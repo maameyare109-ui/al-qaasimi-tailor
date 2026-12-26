@@ -83,33 +83,40 @@
     <!-- MAIN APP SHELL -->
     <div id="app-shell" class="hidden min-h-screen flex flex-col">
         <header class="no-print purple-gradient text-white sticky top-0 z-40 shadow-lg">
-            <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <button onclick="toggleSidebar()" class="lg:hidden w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center hover:bg-white/20">
-                        <i class="fa-solid fa-bars text-lg"></i>
-                    </button>
-                    <div class="w-10 h-10 rounded-xl gold-gradient flex items-center justify-center shrink-0 shadow">
-                        <i class="fa-solid fa-scissors text-purple-950 text-base"></i>
+            <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <button onclick="toggleSidebar()" class="lg:hidden w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center hover:bg-white/20 shrink-0">
+                            <i class="fa-solid fa-bars text-base"></i>
+                        </button>
+                        <div class="w-9 h-9 rounded-xl gold-gradient flex items-center justify-center shrink-0 shadow">
+                            <i class="fa-solid fa-scissors text-purple-950 text-sm"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h1 class="text-xs sm:text-base font-extrabold leading-tight truncate">Al Qaasimi tailor Pro</h1>
+                            <p id="header-user-badge" class="text-[10px] text-amber-300 font-semibold truncate"></p>
+                        </div>
                     </div>
-                    <div class="truncate">
-                        <h1 class="text-sm sm:text-base font-extrabold leading-tight truncate">Al Qaasimi tailor Pro</h1>
-                        <p id="header-user-badge" class="text-[10px] text-amber-300 font-semibold truncate"></p>
+
+                    <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+                        <span id="sync-status-badge" onclick="forceSyncNow()" class="hidden sm:inline-flex cursor-pointer text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/15 text-emerald-200 border border-white/15 whitespace-nowrap">Sync: Local</span>
+                        <button onclick="openNotificationsModal()" class="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0" title="Ogeysiisyada & Xasuusinta">
+                            <i class="fa-solid fa-bell text-xs sm:text-sm text-amber-300"></i>
+                            <span id="notif-badge" class="hidden absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-extrabold flex items-center justify-center">0</span>
+                        </button>
+                        <button onclick="forceSyncNow()" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0" title="Refresh & Sync">
+                            <i id="sync-spin-icon" class="fa-solid fa-rotate text-xs sm:text-sm"></i>
+                        </button>
+                        <button onclick="toggleLanguage()" class="px-2 sm:px-2.5 h-8 sm:h-9 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] sm:text-xs font-bold shrink-0" id="header-lang-btn">EN</button>
+                        <button onclick="logout()" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 flex items-center justify-center shrink-0" title="Logout">
+                            <i class="fa-solid fa-right-from-bracket text-xs sm:text-sm"></i>
+                        </button>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-1 sm:gap-2 shrink-0">
-                    <span id="sync-status-badge" onclick="forceSyncNow()" class="cursor-pointer text-[9px] sm:text-[10px] font-bold px-2 py-1 rounded-full bg-white/15 text-emerald-200 border border-white/15 whitespace-nowrap">Sync: Local</span>
-                    <button onclick="openNotificationsModal()" class="relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0" title="Ogeysiisyada & Xasuusinta">
-                        <i class="fa-solid fa-bell text-xs sm:text-sm text-amber-300"></i>
-                        <span id="notif-badge" class="hidden absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-extrabold flex items-center justify-center">0</span>
-                    </button>
-                    <button onclick="forceSyncNow()" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0" title="Refresh & Sync">
-                        <i id="sync-spin-icon" class="fa-solid fa-rotate text-xs sm:text-sm"></i>
-                    </button>
-                    <button onclick="toggleLanguage()" class="px-2 sm:px-2.5 h-8 sm:h-9 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] sm:text-xs font-bold shrink-0" id="header-lang-btn">EN</button>
-                    <button onclick="logout()" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 flex items-center justify-center shrink-0" title="Logout">
-                        <i class="fa-solid fa-right-from-bracket text-xs sm:text-sm"></i>
-                    </button>
+                <div class="flex sm:hidden items-center justify-between text-[10px] px-1 pt-0.5 border-t border-white/10">
+                    <span id="sync-status-badge-mobile" onclick="forceSyncNow()" class="cursor-pointer font-bold text-amber-200">Sync: Offline</span>
+                    <span class="text-purple-200/80">Tap sync to refresh</span>
                 </div>
             </div>
         </header>
@@ -310,9 +317,14 @@
 
         function setSyncBadge(text, cls) {
             const el = document.getElementById('sync-status-badge');
-            if (!el) return;
-            el.textContent = text;
-            el.className = `cursor-pointer text-[10px] font-bold px-2.5 py-1 rounded-full border ${cls}`;
+            if (el) {
+                el.textContent = text;
+                el.className = `hidden sm:inline-flex cursor-pointer text-[10px] font-bold px-2.5 py-1 rounded-full border ${cls}`;
+            }
+            const mob = document.getElementById('sync-status-badge-mobile');
+            if (mob) {
+                mob.textContent = text;
+            }
         }
 
         function markDeleted(collection, id) {
