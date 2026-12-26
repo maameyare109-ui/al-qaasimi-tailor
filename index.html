@@ -82,6 +82,10 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-1.5">
+                    <button onclick="openNotificationsModal()" title="Ogeysiisyo & Xasuusin" class="relative bg-white/15 hover:bg-white/25 text-white w-8 h-8 rounded-lg flex items-center justify-center text-xs">
+                        <i class="fa-solid fa-bell"></i>
+                        <span id="notif-badge" class="hidden absolute -top-1 -right-1 min-w-[16px] h-4 px-1 bg-rose-500 text-white text-[9px] font-extrabold rounded-full flex items-center justify-center shadow">0</span>
+                    </button>
                     <button onclick="pullFromSupabase(false)" title="Sync Now" class="bg-white/15 hover:bg-white/25 text-white w-8 h-8 rounded-lg flex items-center justify-center text-xs">
                         <i class="fa-solid fa-rotate"></i>
                     </button>
@@ -566,6 +570,7 @@
             currentView = view;
             orderFilter = view === 'orders' ? filter : 'all';
             buildMenus();
+            updateNotificationBadge();
             const main = document.getElementById('main-content'); main.scrollTop = 0;
             const views = {
                 dashboard: renderDashboard, customers: renderCustomers, orders: renderOrders,
@@ -613,14 +618,165 @@
             window.open(`https://wa.me/${c.phone.replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`, '_blank');
         }
 
-        // --- Reports Hub ---
-        let reportTab = 'overview', reportQuery = '', reportFrom = '', reportTo = '', reportChartInstance = null;
-        function setReportTab(tab) { reportTab = tab; navigate('reports'); }
-        function updateReportFilters() {
-            reportQuery = (document.getElementById('rep-search')?.value || '').trim().toLowerCase();
-            reportFrom = document.getElementById('rep-from')?.value || '';
-            reportTo = document.getElementById('rep-to')?.value || '';
-            navigate('reports');
+        // --- Ogeysiisyo & Xasuusin (Notifications & Reminders) ---
+        function getNotifications() {
+            const today = new Date().toISOString().split('T')[0];
+            const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+            const items = [];
+            const orders = getVisibleOrders();
+
+            orders.forEach(o => {
+                const c = getCustomer(o.customerId);
+                const bal = Math.max(0, Number(o.price || 0) - Number(o.deposit || 0));
+
+                // 1. Dharka diyaarka ah (u sheeg macmiilka)
+                if (o.status === 'Approved / Completed') {
+                    items.push({
+                        type: 'ready',
+                        title: `Diyaar: ${c.name} (${o.id})`,
+                        subtitle: `${o.garment} wuu diyaar yahay.${isAdmin() && bal > 0 ? ` Harsan: $${bal.toFixed(2)}` : ''}`,
+                        orderId: o.id,
+                        badge: 'Diyaar',
+                        badgeClass: 'bg-emerald-100 text-emerald-700',
+                        icon: 'fa-check-circle text-emerald-600'
+                    });
+                }
+
+                // 2. Sugaya Approval (Admin kaliya)
+                if (isAdmin() && o.status === 'Pending Approval') {
+                    items.push({
+                        type: 'approval',
+                        title: `Approval: ${c.name} (${o.id})`,
+                        subtitle: `${getUser(o.assignedTo).name} ayaa dhammeeyey ${o.garment}.`,
+                        orderId: o.id,
+                        badge: 'Approval',
+                        badgeClass: 'bg-purple-100 text-purple-800',
+                        icon: 'fa-hourglass-half text-purple-700'
+                    });
+                }
+
+                // 3. Dib loogu celiyey sixitaan (Shaqaalaha)
+                if (!isAdmin() && o.status === 'Returned for Correction') {
+                    items.push({
+                        type: 'returned',
+                        title: `Sixitaan: ${c.name} (${o.id})`,
+                        subtitle: o.returnReason || 'Fadlan dib u eeg dalabkan.',
+                        orderId: o.id,
+                        badge: 'Celi',
+                        badgeClass: 'bg-rose-100 text-rose-700',
+                        icon: 'fa-rotate-left text-rose-600'
+                    });
+                }
+
+                // 4. Waqtiga diyaar noqoshada (dhaafay / maanta / berrito)
+                const isDone = o.status === 'Approved / Completed' || o.status === 'Picked Up / Delivered';
+                if (!isDone && o.dueDate) {
+                    if (o.dueDate < today) {
+                        items.push({
+                            type: 'overdue',
+                            title: `Wuu Dhaafay: ${c.name} (${o.id})`,
+                            subtitle: `${o.garment} waxaa lagu ballansanaa ${o.dueDate}.`,
+                            orderId: o.id,
+                            badge: 'Dhaafay',
+                            badgeClass: 'bg-rose-100 text-rose-700',
+                            icon: 'fa-triangle-exclamation text-rose-600'
+                        });
+                    } else if (o.dueDate === today) {
+                        items.push({
+                            type: 'due_today',
+                            title: `Maanta Diyaar: ${c.name} (${o.id})`,
+                            subtitle: `${o.garment} maanta (${today}) ayaa loo ballansan yahay.`,
+                            orderId: o.id,
+                            badge: 'Maanta',
+                            badgeClass: 'bg-amber-100 text-amber-800',
+                            icon: 'fa-clock text-amber-600'
+                        });
+                    } else if (o.dueDate === tomorrow) {
+                        items.push({
+                            type: 'due_tomorrow',
+                            title: `Berrito Diyaar: ${c.name} (${o.id})`,
+                            subtitle: `${o.garment} berrito (${tomorrow}) ayaa loo ballansan yahay.`,
+                            orderId: o.id,
+                            badge: 'Berrito',
+                            badgeClass: 'bg-blue-100 text-blue-700',
+                            icon: 'fa-calendar-day text-blue-600'
+                        });
+                    }
+                }
+            });
+
+            // 5. Ballamaha maanta (Admin kaliya)
+            if (isAdmin()) {
+                (db.appointments || []).forEach(a => {
+                    if (a.date === today) {
+                        const c = getCustomer(a.customerId);
+                        items.push({
+                            type: 'appointment',
+                            title: `Ballan Maanta: ${c.name}`,
+                            subtitle: `${a.time} • ${a.reason || 'Ballan'}`,
+                            badge: 'Ballan',
+                            badgeClass: 'bg-indigo-100 text-indigo-700',
+                            icon: 'fa-calendar-check text-indigo-600'
+                        });
+                    }
+                });
+            }
+
+            return items;
+        }
+
+        function updateNotificationBadge() {
+            const badge = document.getElementById('notif-badge');
+            if (!badge) return;
+            if (!currentUser) { badge.classList.add('hidden'); return; }
+            const count = getNotifications().length;
+            if (count > 0) {
+                badge.innerText = count > 99 ? '99+' : String(count);
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function openNotificationsModal() {
+            const items = getNotifications();
+            if (!items.length) {
+                openModal('Ogeysiisyo & Xasuusin', emptyState('Ma jiraan xasuusin ama ogeysiisyo hadda. Wax walba way deggan yihiin!'));
+                return;
+            }
+            const html = `
+                <div class="space-y-2.5 text-xs">
+                    ${items.map(it => `
+                        <div class="bg-slate-50 border border-purple-100 rounded-2xl p-3 space-y-2">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="flex items-start gap-2">
+                                    <i class="fa-solid ${it.icon} mt-0.5 text-sm"></i>
+                                    <div>
+                                        <p class="font-bold text-slate-900">${it.title}</p>
+                                        <p class="text-[11px] text-slate-600">${it.subtitle}</p>
+                                    </div>
+                                </div>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${it.badgeClass}">${it.badge}</span>
+                            </div>
+                            ${it.orderId ? `
+                                <div class="flex gap-1.5 pt-1">
+                                    <button onclick="closeModal(); viewOrderDetails('${it.orderId}')" class="flex-1 bg-white border border-purple-200 text-purple-900 font-bold py-1.5 rounded-xl text-[11px]">Faahfaahin</button>
+                                    ${isAdmin() && it.type === 'ready' ? `
+                                        <button onclick="openWhatsAppSomali('${it.orderId}')" class="flex-1 bg-emerald-500 text-white font-bold py-1.5 rounded-xl text-[11px]"><i class="fa-brands fa-whatsapp mr-1"></i>U Sheeg Macmiilka</button>
+                                        <button onclick="closeModal(); markOrderPickedUp('${it.orderId}')" class="bg-teal-600 text-white font-bold px-2.5 py-1.5 rounded-xl text-[11px]" title="Qaatay"><i class="fa-solid fa-bag-shopping"></i></button>
+                                    ` : ''}
+                                    ${isAdmin() && it.type === 'approval' ? `
+                                        <button onclick="closeModal(); updateOrderStatus('${it.orderId}','Approved / Completed')" class="flex-1 bg-emerald-600 text-white font-bold py-1.5 rounded-xl text-[11px]">Approve ✓</button>
+                                    ` : ''}
+                                </div>
+                            ` : `
+                                <button onclick="closeModal(); navigate('appointments')" class="w-full bg-purple-900 text-white font-bold py-1.5 rounded-xl text-[11px]">Fur Ballamaha</button>
+                            `}
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+            openModal(`Ogeysiisyo & Xasuusin (${items.length})`, html);
         }
         function inDateRange(d) {
             if (!d) return true;
