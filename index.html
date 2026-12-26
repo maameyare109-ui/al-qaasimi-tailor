@@ -571,6 +571,34 @@
             return map[s] || 'bg-slate-100 text-slate-700';
         }
 
+        function cleanPhoneForWhatsApp(raw) {
+            const digits = String(raw || '').replace(/[^\d]/g, '');
+            if (!digits) return '';
+            if (digits.startsWith('00')) return digits.slice(2);
+            if (digits.length === 9 && digits.startsWith('6')) return '252' + digits;
+            return digits;
+        }
+
+        function sendOrderWhatsAppReady(orderId) {
+            const o = db.orders.find(x => x.id === orderId);
+            if (!o) return;
+            const c = getCustomer(o.customerId);
+            const phone = cleanPhoneForWhatsApp(c.phone);
+            if (!phone) {
+                showToast('Macmiilku ma laha lambarka WhatsApp-ka!');
+                return;
+            }
+            const bal = orderBalance(o);
+            const msg = [
+                `Salaan ${c.name},`,
+                `Dalabkaaga *${o.id}* (${o.garment}) ee *Al Qaasimi tailor Pro* waa diyaar.`,
+                bal > 0 ? `Lacagta harsan: *$${bal.toFixed(2)}*.` : `Lacagta waa dhammaystiran tahay.`,
+                `Fadlan soo qaado waqtiga kuugu habboon.`
+            ].join('\n');
+            const url = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+
         function getNotifications() {
             const items = [];
             const today = new Date().toISOString().split('T')[0];
@@ -730,6 +758,7 @@
             const bal = orderBalance(o);
             const canStart = !isAdmin() && (o.status === 'New Order' || o.status === 'Returned for Correction');
             const canSubmit = !isAdmin() && o.status === 'In Progress';
+            const canSendWhatsAppReady = isAdmin() && ['Approved / Completed', 'Picked Up / Delivered', 'Pending Approval'].includes(o.status);
             const measRows = [
                 ['Laabta', m.chest], ['Qoorta', m.neck], ['Garabka', m.shoulder], ['Gacmaha', m.sleeve],
                 ['Dhexda', m.waist], ['Miska', m.hip], ['Dhererka', m.length], ['Ballaarka Gacanta', m.cuff]
@@ -773,10 +802,11 @@
                         ${o.notes ? `<p class="text-slate-700"><b>Faahfaahin:</b> ${o.notes}</p>` : ''}
                     </div>
 
-                    <div class="flex gap-2">
+                    <div class="flex flex-wrap gap-2">
                         ${canStart ? `<button onclick="startOrder('${o.id}')" class="flex-1 bg-sky-600 text-white font-extrabold py-2.5 rounded-xl">Start Order</button>` : ''}
                         ${canSubmit ? `<button onclick="submitForApproval('${o.id}')" class="flex-1 bg-amber-500 text-purple-950 font-extrabold py-2.5 rounded-xl">Submit for Approval</button>` : ''}
                         ${isAdmin() && o.status === 'Pending Approval' ? `<button onclick="approveOrder('${o.id}')" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl">Approve</button>` : ''}
+                        ${canSendWhatsAppReady ? `<button onclick="sendOrderWhatsAppReady('${o.id}')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2.5 rounded-xl flex items-center justify-center gap-1.5"><i class="fa-brands fa-whatsapp text-sm"></i>WhatsApp (Diyaar)</button>` : ''}
                     </div>
                 </div>
             `);
