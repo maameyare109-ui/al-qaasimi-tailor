@@ -178,59 +178,6 @@
             console.warn('Supabase init warning:', err);
         }
 
-        // PWA Install Prompt State
-        let deferredInstallPrompt = null;
-        window.addEventListener('beforeinstallprompt', (e) => {
-            e.preventDefault();
-            deferredInstallPrompt = e;
-            if (currentUser && currentView === 'settings') navigate('settings');
-        });
-        window.addEventListener('appinstalled', () => {
-            deferredInstallPrompt = null;
-            showToast('Al Qaasimi tailor Pro waa la install gareeyey!');
-            if (currentUser && currentView === 'settings') navigate('settings');
-        });
-
-        async function triggerPWAInstall() {
-            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-            if (isStandalone) {
-                showToast('App-ku hore ayuu u install-garmay!');
-                return;
-            }
-            if (deferredInstallPrompt) {
-                deferredInstallPrompt.prompt();
-                const res = await deferredInstallPrompt.userChoice;
-                deferredInstallPrompt = null;
-                if (res && res.outcome === 'accepted') {
-                    showToast('Install-ka waa la aqbalay!');
-                } else {
-                    showToast('Install-ka waa la joojiyey.');
-                }
-                if (currentUser && currentView === 'settings') navigate('settings');
-                return;
-            }
-            const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-            openModal('Ku Rakib App-ka (Install)', `
-                <div class="space-y-3 text-xs">
-                    <p class="text-slate-600">Browser-kaagu hadda ma soo saarin prompt-ka tooska ah. Raac midkan:</p>
-                    ${isIOS ? `
-                        <div class="bg-purple-50 border border-purple-100 rounded-2xl p-3.5 space-y-1.5">
-                            <p class="font-extrabold text-purple-950">iPhone / iPad (Safari)</p>
-                            <p>1. Taabo <b>Share</b> (fallaarta kor u eegta).</p>
-                            <p>2. Dooro <b>Add to Home Screen</b> → <b>Add</b>.</p>
-                        </div>
-                    ` : `
-                        <div class="bg-purple-50 border border-purple-100 rounded-2xl p-3.5 space-y-1.5">
-                            <p class="font-extrabold text-purple-950">Android (Google Chrome)</p>
-                            <p>1. Taabo <b>⋮</b> (3-da dhibcood).</p>
-                            <p>2. Dooro <b>Install app</b> ama <b>Add to Home screen</b> / <b>Create shortcut</b>.</p>
-                            <p class="text-[11px] text-slate-500 pt-1">Haddii uu diido: <b>Settings → Site settings → Clear & reset</b>, kadibna refresh.</p>
-                        </div>
-                    `}
-                </div>
-            `);
-        }
-
         let lang = localStorage.getItem('aq_lang') || 'so';
         const i18n = {
             so: {
@@ -649,13 +596,6 @@
             const badge = document.getElementById('notif-badge'); if (!badge || !currentUser) return;
             const count = getNotifications().length; badge.textContent = String(count); badge.classList.toggle('hidden', count === 0);
         }
-        function notifyCustomerWhatsApp(orderId) {
-            const o = db.orders.find(x => x.id === orderId); if (!o) return;
-            const c = getCustomer(o.customerId); const bal = orderBalance(o);
-            const cleanPhone = String(c.phone || '').replace(/[^\d]/g, '');
-            const msg = encodeURIComponent(`Salaan ${c.name}, Al Qaasimi tailor Pro: Dalabkaaga (${o.id} - ${o.garment}) waa diyaar.` + (isAdmin() && bal > 0 ? ` Harsan: $${bal.toFixed(2)}.` : ''));
-            window.open(cleanPhone ? `https://wa.me/${cleanPhone}?text=${msg}` : `https://wa.me/?text=${msg}`, '_blank');
-        }
         function openNotificationsModal() {
             const items = getNotifications();
             openModal('Ogeysiisyada & Xasuusinta', `<div class="space-y-2.5 text-xs">${items.map(it => `<div class="bg-purple-50/70 border border-purple-100 rounded-2xl p-3 flex justify-between items-start gap-2"><div><p class="font-bold text-purple-950">${it.title}</p><p class="text-[11px] text-slate-600">${it.subtitle}</p></div><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${it.badgeClass}">${it.badge}</span></div>`).join('') || emptyState('Wax ogeysiis cusub ma jiraan.')}</div>`);
@@ -754,19 +694,14 @@
         }
 
         function renderSettings() {
-            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
             return `
                 <h2 class="text-base font-extrabold text-purple-950">${t('settings')}</h2>
                 <div class="space-y-3 max-w-xl">
                     <div class="bg-white p-4 rounded-2xl border border-purple-100 space-y-2.5">
-                        <div class="flex items-center justify-between">
-                            <h3 class="text-xs font-bold text-purple-950"><i class="fa-solid fa-database text-purple-700 mr-1"></i> Export / Backup & Install App</h3>
-                            ${isStandalone ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Installed</span>' : ''}
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <h3 class="text-xs font-bold text-purple-950"><i class="fa-solid fa-database text-purple-700 mr-1"></i> Export / Backup</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <button onclick="exportBackupJSON()" class="bg-purple-900 text-white font-bold py-2.5 px-3 rounded-xl text-xs"><i class="fa-solid fa-download mr-1"></i>Export JSON</button>
                             <button onclick="document.getElementById('import-json-input').click()" class="bg-purple-50 text-purple-900 border border-purple-200 font-bold py-2.5 px-3 rounded-xl text-xs"><i class="fa-solid fa-upload mr-1"></i>Restore JSON</button>
-                            <button onclick="triggerPWAInstall()" class="gold-gradient text-purple-950 font-extrabold py-2.5 px-3 rounded-xl text-xs shadow"><i class="fa-solid fa-mobile-screen-button mr-1"></i>${deferredInstallPrompt ? 'Install App' : 'Install Guide'}</button>
                         </div>
                         <input id="import-json-input" type="file" accept=".json,application/json" onchange="importBackupJSON(this)" class="hidden">
                     </div>
@@ -796,9 +731,60 @@
         function openOrderDetail(id) {
             const o = db.orders.find(x => x.id === id); if (!o) return;
             const c = getCustomer(o.customerId);
+            const emp = getUser(o.assignedTo);
+            const m = o.measurements || {};
+            const bal = orderBalance(o);
             const canStart = !isAdmin() && (o.status === 'New Order' || o.status === 'Returned for Correction');
             const canSubmit = !isAdmin() && o.status === 'In Progress';
-            openModal(`Order ${o.id}`, `<div class="space-y-3 text-xs"><div class="flex justify-between"><b>${c.name} • ${o.garment}</b><span class="px-2 py-0.5 rounded-full ${statusColor(o.status)}">${o.status}</span></div><div class="flex gap-2">${canStart ? `<button onclick="startOrder('${o.id}')" class="flex-1 bg-sky-600 text-white font-extrabold py-2.5 rounded-xl">Start Order</button>` : ''}${canSubmit ? `<button onclick="submitForApproval('${o.id}')" class="flex-1 bg-amber-500 text-purple-950 font-extrabold py-2.5 rounded-xl">Submit for Approval</button>` : ''}${isAdmin() && o.status === 'Pending Approval' ? `<button onclick="approveOrder('${o.id}')" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl">Approve</button>` : ''}</div></div>`);
+            const measRows = [
+                ['Laabta', m.chest], ['Qoorta', m.neck], ['Garabka', m.shoulder], ['Gacmaha', m.sleeve],
+                ['Dhexda', m.waist], ['Miska', m.hip], ['Dhererka', m.length], ['Ballaarka Gacanta', m.cuff]
+            ].filter(([, v]) => v);
+
+            openModal(`Order ${o.id}`, `
+                <div class="space-y-3.5 text-xs">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <p class="font-extrabold text-sm text-purple-950">${c.name}</p>
+                            <p class="text-slate-500">${o.garment} • Shaqaale: <b>${emp.name}</b></p>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full font-bold ${statusColor(o.status)}">${o.status}</span>
+                    </div>
+
+                    ${o.garmentPhoto ? `<img src="${o.garmentPhoto}" class="w-full h-44 object-cover rounded-2xl border border-purple-100">` : ''}
+
+                    <div class="grid grid-cols-2 gap-2 bg-purple-50/70 border border-purple-100 rounded-2xl p-3">
+                        <div><span class="text-slate-500">Taariikhda Dalabka:</span> <b>${o.orderDate || '-'}</b></div>
+                        <div><span class="text-slate-500">Due Date:</span> <b>${o.dueDate || '-'}</b></div>
+                        ${o.urgent ? `<div class="col-span-2 text-rose-600 font-extrabold"><i class="fa-solid fa-bolt mr-1"></i>URGENT / DEGDEG</div>` : ''}
+                    </div>
+
+                    ${isAdmin() ? `
+                        <div class="grid grid-cols-3 gap-2 bg-amber-50/70 border border-amber-200 rounded-2xl p-3 text-center">
+                            <div><p class="text-[10px] text-slate-500">Price</p><p class="font-extrabold text-purple-950">$${Number(o.price || 0).toFixed(2)}</p></div>
+                            <div><p class="text-[10px] text-slate-500">Deposit</p><p class="font-extrabold text-emerald-700">$${Number(o.deposit || 0).toFixed(2)}</p></div>
+                            <div><p class="text-[10px] text-slate-500">Balance</p><p class="font-extrabold ${bal > 0 ? 'text-rose-600' : 'text-emerald-700'}">$${bal.toFixed(2)}</p></div>
+                        </div>
+                    ` : ''}
+
+                    <div class="bg-white border border-purple-100 rounded-2xl p-3 space-y-2">
+                        <p class="font-extrabold text-purple-950">Cabirrada Dharka (Measurements)</p>
+                        ${measRows.length ? `
+                            <div class="grid grid-cols-2 gap-2">
+                                ${measRows.map(([k, v]) => `<div class="bg-purple-50/60 px-2.5 py-1.5 rounded-xl flex justify-between"><span class="text-slate-600">${k}</span><b>${v}</b></div>`).join('')}
+                            </div>
+                        ` : `<p class="text-slate-400">Cabirro gaar ah lama qorin.</p>`}
+                        ${m.notes ? `<p class="text-slate-700 pt-1 border-t border-slate-100"><b>Qoraal Cabir:</b> ${m.notes}</p>` : ''}
+                        ${o.notes ? `<p class="text-slate-700"><b>Faahfaahin:</b> ${o.notes}</p>` : ''}
+                    </div>
+
+                    <div class="flex gap-2">
+                        ${canStart ? `<button onclick="startOrder('${o.id}')" class="flex-1 bg-sky-600 text-white font-extrabold py-2.5 rounded-xl">Start Order</button>` : ''}
+                        ${canSubmit ? `<button onclick="submitForApproval('${o.id}')" class="flex-1 bg-amber-500 text-purple-950 font-extrabold py-2.5 rounded-xl">Submit for Approval</button>` : ''}
+                        ${isAdmin() && o.status === 'Pending Approval' ? `<button onclick="approveOrder('${o.id}')" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl">Approve</button>` : ''}
+                    </div>
+                </div>
+            `);
         }
         function startOrder(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'In Progress'; saveDB(); closeModal(); navigate('orders'); }
         function submitForApproval(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'Pending Approval'; saveDB(); closeModal(); navigate('orders'); }
