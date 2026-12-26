@@ -216,6 +216,7 @@
             expenses: [], payments: [],
             deletedIds: EMPTY_DELETED(),
             garmentTypes: ['Dirac fashion', 'Dirac caadi', 'Jalbaab', 'Xabaayad', 'Goono', 'Saako', 'Go Sariir'],
+            expenseCategories: ['Kiro', 'Koronto', 'Biyo', 'Dun', 'Agab', 'Maro', 'Shaqaale', 'Gaadiid', 'Dayactir', 'Kharash Kale'],
             orderIdFloor: 0,
             wipedAt: 0
         };
@@ -303,6 +304,10 @@
                 ...(Array.isArray(baseRemote.garmentTypes) ? baseRemote.garmentTypes : []),
                 ...(Array.isArray(baseLocal.garmentTypes) ? baseLocal.garmentTypes : base.garmentTypes)
             ]));
+            const expenseCategories = Array.from(new Set([
+                ...(Array.isArray(baseRemote.expenseCategories) ? baseRemote.expenseCategories : []),
+                ...(Array.isArray(baseLocal.expenseCategories) ? baseLocal.expenseCategories : base.expenseCategories)
+            ]));
             const orderIdFloor = latestWipe > 0
                 ? (wipedAtA >= wipedAtB ? Number(a.orderIdFloor ?? 0) : Number(b.orderIdFloor ?? 0))
                 : Math.max(Number(a.orderIdFloor ?? 0), Number(b.orderIdFloor ?? 0));
@@ -318,6 +323,7 @@
                 payments: mergeById(baseRemote.payments, baseLocal.payments, new Set(deletedIds.payments)),
                 deletedIds,
                 garmentTypes,
+                expenseCategories,
                 orderIdFloor,
                 wipedAt: latestWipe
             };
@@ -1522,9 +1528,55 @@
             saveDB(); closeModal(); navigate(currentView, orderFilter); showToast('Lacag bixinta waa la diiwaangeliyey');
         }
 
+        function renderExpenseCategoryOptions(selected = '') {
+            if (!Array.isArray(db.expenseCategories) || !db.expenseCategories.length) {
+                db.expenseCategories = ['Kiro', 'Koronto', 'Biyo', 'Dun', 'Agab', 'Maro', 'Shaqaale', 'Gaadiid', 'Dayactir', 'Kharash Kale'];
+            }
+            const list = selected && !db.expenseCategories.includes(selected)
+                ? [selected, ...db.expenseCategories]
+                : db.expenseCategories;
+            return list.map(c => `<option value="${String(c).replace(/"/g, '&quot;')}" ${c === selected ? 'selected' : ''}>${c}</option>`).join('');
+        }
+
+        function addExpenseCategory(selectId, inputId) {
+            const inp = document.getElementById(inputId);
+            const sel = document.getElementById(selectId);
+            if (!inp || !sel) return;
+            const v = inp.value.trim();
+            if (!v) return;
+            if (!Array.isArray(db.expenseCategories)) db.expenseCategories = [];
+            if (!db.expenseCategories.some(c => c.toLowerCase() === v.toLowerCase())) {
+                db.expenseCategories.push(v);
+                saveDB();
+            }
+            sel.innerHTML = renderExpenseCategoryOptions(v);
+            inp.value = '';
+            showToast(`Nooc kharash cusub: ${v}`);
+        }
+
         function openAddExpenseModal() {
             if (!isAdmin()) return;
-            openModal('Kharash Cusub', `<form onsubmit="saveExpense(event)" class="space-y-3 text-xs"><input id="ex-cat" required placeholder="Nooca (tusaale: Maro & Agab)" class="w-full border rounded-xl p-2.5"><input id="ex-desc" required placeholder="Faahfaahin" class="w-full border rounded-xl p-2.5"><input id="ex-amt" type="number" step="0.01" min="0.01" required placeholder="Lacagta ($)" class="w-full border rounded-xl p-2.5"><button class="w-full bg-purple-900 text-white font-bold py-3 rounded-xl">Kaydi</button></form>`);
+            openModal('Kharash Cusub', `
+                <form onsubmit="saveExpense(event)" class="space-y-3 text-xs">
+                    <div class="space-y-1.5 bg-purple-50/50 border border-purple-100 rounded-2xl p-2.5">
+                        <label class="font-bold text-purple-950 block">Nooca Kharashka</label>
+                        <select id="ex-cat" class="w-full border rounded-xl p-2.5 bg-white">${renderExpenseCategoryOptions('Kiro')}</select>
+                        <div class="flex gap-1.5">
+                            <input id="new-ex-cat" placeholder="Ku dar nooc kale (tusaale: Internet)..." class="flex-1 border rounded-xl px-2.5 py-1.5 bg-white text-[11px]">
+                            <button type="button" onclick="addExpenseCategory('ex-cat','new-ex-cat')" class="bg-purple-900 text-white font-bold px-3 py-1.5 rounded-xl text-[11px]">+ Dar</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="font-bold block mb-1">Faahfaahin</label>
+                        <input id="ex-desc" required placeholder="Faahfaahin (tusaale: Biilka bisha)" class="w-full border rounded-xl p-2.5">
+                    </div>
+                    <div>
+                        <label class="font-bold block mb-1">Lacagta ($)</label>
+                        <input id="ex-amt" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full border rounded-xl p-2.5">
+                    </div>
+                    <button class="w-full bg-purple-900 text-white font-bold py-3 rounded-xl">Kaydi</button>
+                </form>
+            `);
         }
         function saveExpense(e) {
             e.preventDefault(); if (!isAdmin()) return;
@@ -1534,7 +1586,27 @@
         function openEditExpenseModal(id) {
             if (!isAdmin()) return;
             const ex = db.expenses.find(x => x.id === id); if (!ex) return;
-            openModal('Wax ka beddel Kharashka', `<form onsubmit="saveEditExpense(event,'${id}')" class="space-y-3 text-xs"><input id="eex-cat" required value="${ex.category.replace(/"/g,'&quot;')}" class="w-full border rounded-xl p-2.5"><input id="eex-desc" required value="${ex.desc.replace(/"/g,'&quot;')}" class="w-full border rounded-xl p-2.5"><input id="eex-amt" type="number" step="0.01" min="0.01" required value="${ex.amount}" class="w-full border rounded-xl p-2.5"><button class="w-full gold-gradient text-purple-950 font-extrabold py-3 rounded-xl">Kaydi Isbeddelka</button></form>`);
+            openModal('Wax ka beddel Kharashka', `
+                <form onsubmit="saveEditExpense(event,'${id}')" class="space-y-3 text-xs">
+                    <div class="space-y-1.5 bg-purple-50/50 border border-purple-100 rounded-2xl p-2.5">
+                        <label class="font-bold text-purple-950 block">Nooca Kharashka</label>
+                        <select id="eex-cat" class="w-full border rounded-xl p-2.5 bg-white">${renderExpenseCategoryOptions(ex.category)}</select>
+                        <div class="flex gap-1.5">
+                            <input id="new-eex-cat" placeholder="Ku dar nooc kale..." class="flex-1 border rounded-xl px-2.5 py-1.5 bg-white text-[11px]">
+                            <button type="button" onclick="addExpenseCategory('eex-cat','new-eex-cat')" class="bg-purple-900 text-white font-bold px-3 py-1.5 rounded-xl text-[11px]">+ Dar</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="font-bold block mb-1">Faahfaahin</label>
+                        <input id="eex-desc" required value="${ex.desc.replace(/"/g,'&quot;')}" class="w-full border rounded-xl p-2.5">
+                    </div>
+                    <div>
+                        <label class="font-bold block mb-1">Lacagta ($)</label>
+                        <input id="eex-amt" type="number" step="0.01" min="0.01" required value="${ex.amount}" class="w-full border rounded-xl p-2.5">
+                    </div>
+                    <button class="w-full gold-gradient text-purple-950 font-extrabold py-3 rounded-xl">Kaydi Isbeddelka</button>
+                </form>
+            `);
         }
         function saveEditExpense(e, id) {
             e.preventDefault(); if (!isAdmin()) return;
