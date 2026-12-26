@@ -564,7 +564,14 @@
 
         const getCustomer = (id) => db.customers.find(c => c.id === id) || { name: 'Unknown', phone: '' };
         const getUser = (id) => db.users.find(u => u.id === id) || { name: 'Unassigned' };
-        const orderBalance = (o) => Math.max(0, Number(o.price || 0) - Number(o.deposit || 0));
+        function orderPaidTotal(o) {
+            if (!o) return 0;
+            const fromPayments = (db.payments || [])
+                .filter(p => String(p.orderId) === String(o.id))
+                .reduce((s, p) => s + Number(p.amount || 0), 0);
+            return Math.max(Number(o.deposit || 0), fromPayments);
+        }
+        const orderBalance = (o) => Math.max(0, Number(o.price || 0) - orderPaidTotal(o));
         const getVisibleOrders = () => isAdmin() ? db.orders : db.orders.filter(o => o.assignedTo === currentUser.id);
         function statusColor(s) {
             const map = { 'New Order': 'bg-slate-100 text-slate-700', 'In Progress': 'bg-sky-100 text-sky-800', 'Pending Approval': 'bg-amber-100 text-amber-800', 'Approved / Completed': 'bg-emerald-100 text-emerald-800', 'Returned for Correction': 'bg-rose-100 text-rose-800', 'Picked Up / Delivered': 'bg-purple-100 text-purple-900' };
@@ -889,7 +896,7 @@
                     ${isAdmin() ? `
                         <div class="grid grid-cols-3 gap-2 bg-amber-50/70 border border-amber-200 rounded-2xl p-3 text-center">
                             <div><p class="text-[10px] text-slate-500">Price</p><p class="font-extrabold text-purple-950">$${Number(o.price || 0).toFixed(2)}</p></div>
-                            <div><p class="text-[10px] text-slate-500">Deposit</p><p class="font-extrabold text-emerald-700">$${Number(o.deposit || 0).toFixed(2)}</p></div>
+                            <div><p class="text-[10px] text-slate-500">Paid / Deposit</p><p class="font-extrabold text-emerald-700">$${orderPaidTotal(o).toFixed(2)}</p></div>
                             <div><p class="text-[10px] text-slate-500">Balance</p><p class="font-extrabold ${bal > 0 ? 'text-rose-600' : 'text-emerald-700'}">$${bal.toFixed(2)}</p></div>
                         </div>
                         ${bal > 0 ? `<button onclick="openRecordPaymentModal('${o.id}')" class="w-full bg-purple-900 hover:bg-purple-950 text-white font-extrabold py-2.5 rounded-xl flex items-center justify-center gap-2"><i class="fa-solid fa-money-bill-wave text-amber-300"></i>Qor Lacag-bixin (Harsan: $${bal.toFixed(2)})</button>` : `<div class="text-center text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl py-2">Lacagta dalabkan waa dhammaystiran tahay</div>`}
@@ -910,6 +917,7 @@
                         ${canStart ? `<button onclick="startOrder('${o.id}')" class="flex-1 bg-sky-600 text-white font-extrabold py-2.5 rounded-xl">Start Order</button>` : ''}
                         ${canSubmit ? `<button onclick="submitForApproval('${o.id}')" class="flex-1 bg-amber-500 text-purple-950 font-extrabold py-2.5 rounded-xl">Submit for Approval</button>` : ''}
                         ${isAdmin() && o.status === 'Pending Approval' ? `<button onclick="approveOrder('${o.id}')" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl">Approve</button>` : ''}
+                        ${isAdmin() && o.status === 'Approved / Completed' ? `<button onclick="deliverAndCollect('${o.id}')" class="flex-1 bg-purple-950 text-amber-300 font-extrabold py-2.5 rounded-xl">${bal > 0 ? `Qaatay & Bixiyey ($${bal.toFixed(2)})` : 'Mark Picked Up'}</button>` : ''}
                         ${canSendWhatsAppReady ? `<button onclick="sendOrderWhatsAppReady('${o.id}')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2.5 rounded-xl flex items-center justify-center gap-1.5"><i class="fa-brands fa-whatsapp text-sm"></i>WhatsApp (Diyaar)</button>` : ''}
                     </div>
                 </div>
@@ -918,6 +926,30 @@
         function startOrder(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'In Progress'; saveDB(); closeModal(); navigate('orders'); }
         function submitForApproval(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'Pending Approval'; saveDB(); closeModal(); navigate('orders'); }
         function approveOrder(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'Approved / Completed'; saveDB(); closeModal(); navigate('orders'); }
+        function deliverAndCollect(id) {
+            if (!isAdmin()) return;
+            const o = db.orders.find(x => x.id === id);
+            if (!o) return;
+            const bal = orderBalance(o);
+            const c = getCustomer(o.customerId);
+            if (bal > 0) {
+                o.deposit = Number(o.price || 0);
+                db.payments.push({
+                    id: 'pay_' + Date.now(),
+                    orderId: o.id,
+                    customerId: o.customerId,
+                    customerName: c.name,
+                    amount: bal,
+                    method: 'Cash',
+                    date: new Date().toISOString().split('T')[0]
+                });
+            }
+            o.status = 'Picked Up / Delivered';
+            saveDB();
+            closeModal();
+            navigate('orders', orderFilter);
+            showToast(bal > 0 ? `Dalabka ${o.id} waa la qaatay & $${bal.toFixed(2)} waa la diiwaangeliyey!` : `Dalabka ${o.id} waa la qaatay!`);
+        }
 
         function openRecordPaymentModal(preselectedOrderId = '') {
             if (!isAdmin()) return;
@@ -994,7 +1026,7 @@
                 return;
             }
             const c = getCustomer(o.customerId);
-            o.deposit = Number(o.deposit || 0) + amount;
+            o.deposit = orderPaidTotal(o) + amount;
             db.payments.push({
                 id: 'pay_' + Date.now(),
                 orderId: o.id,
