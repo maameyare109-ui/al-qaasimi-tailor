@@ -675,18 +675,18 @@
             return `<div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-purple-950">${isAdmin() ? t('orders') : t('my_orders')}</h2>${isAdmin() ? `<button onclick="openNewOrderModal()" class="gold-gradient text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl">+ Dalab Cusub</button>` : ''}</div><input type="search" value="${orderSearchQuery.replace(/"/g,'&quot;')}" oninput="orderSearchQuery=this.value; navigate('orders','${orderFilter}')" placeholder="Raadi ID (AQ-01), macmiil, ama dhar..." class="w-full bg-white border border-purple-200 rounded-2xl px-3.5 py-2.5 text-xs outline-none"><div class="space-y-3">${filtered.map(orderCard).join('') || emptyState('Dalabaad ma jiraan.')}</div>`;
         }
         function renderCustomers() {
-            const q = customerSearchQuery.trim().toLowerCase();
-            const list = q ? db.customers.filter(c => `${c.name} ${c.phone}`.toLowerCase().includes(q)) : db.customers;
-            return `<div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-purple-950">${t('customers')}</h2><button onclick="openNewCustomerModal()" class="bg-purple-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl">+ Macmiil</button></div><div class="space-y-3">${list.map(c => `<div class="bg-white rounded-2xl border border-purple-100 p-4 flex justify-between items-center"><div><h4 class="font-bold text-sm text-purple-950">${c.name}</h4><p class="text-xs text-slate-500">${c.phone || '-'}</p></div><button onclick="openNewOrderModal('${c.id}')" class="text-xs bg-purple-900 text-white font-bold px-2.5 py-1.5 rounded-xl">+ Dalab</button></div>`).join('') || emptyState('No customers yet.')}</div>`;
+        function renderPayments() {
+            const unpaidOrders = db.orders.filter(o => orderBalance(o) > 0);
+            return `
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <h2 class="text-base font-extrabold text-purple-950">${t('payments')}</h2>
+                    ${unpaidOrders.length ? `<button onclick="openRecordPaymentModal('${unpaidOrders[0].id}')" class="gold-gradient text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl shadow"><i class="fa-solid fa-plus mr-1"></i>Qor Lacag</button>` : ''}
+                </div>
+                <div class="space-y-2">
+                    ${db.payments.slice().reverse().map(p => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between items-center"><div><p class="font-bold text-purple-950">${p.orderId} • ${p.customerName}</p><p class="text-[11px] text-slate-500">${p.date || '-'} • ${p.method || 'Cash'}</p></div><b class="text-emerald-700 text-sm">+$${Number(p.amount).toFixed(2)}</b></div>`).join('') || emptyState('No payments.')}
+                </div>
+            `;
         }
-        function renderEmployees() {
-            const emps = db.users.filter(u => u.role === 'employee');
-            return `<div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-purple-950">${t('employees')}</h2><button onclick="openNewEmployeeModal()" class="bg-purple-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl">+ Shaqaale</button></div><div class="space-y-2.5">${emps.map(u => `<div class="bg-white rounded-2xl border border-purple-100 p-4 flex justify-between items-center"><div><h4 class="font-bold text-sm text-purple-950">${u.name}</h4><p class="text-xs text-slate-500">PIN: <b>${u.pin}</b></p></div><button onclick="deleteEmployee('${u.id}')" class="text-xs bg-rose-50 text-rose-600 font-bold px-2.5 py-1.5 rounded-xl"><i class="fa-solid fa-trash"></i></button></div>`).join('') || emptyState('No employees yet.')}</div>`;
-        }
-        function renderPayroll() { return `<h2 class="text-base font-extrabold text-purple-950">${t('payroll')}</h2><div class="bg-white p-4 rounded-2xl border border-purple-100 text-xs">Komishanka shaqaalaha waa $${Number(db.commissionRate ?? 5).toFixed(2)} / dhar.</div>`; }
-        function renderInventory() { return `<h2 class="text-base font-extrabold text-purple-950">${t('inventory')}</h2><div class="space-y-2">${(db.inventory||[]).map(it => `<div class="bg-white p-4 rounded-2xl border border-purple-100 text-xs flex justify-between"><b>${it.name}</b><span>${it.qty} ${it.unit||''}</span></div>`).join('') || emptyState('No inventory.')}</div>`; }
-        function renderAppointments() { return `<h2 class="text-base font-extrabold text-purple-950">${t('appointments')}</h2><div class="space-y-2">${db.appointments.map(a => `<div class="bg-white p-4 rounded-2xl border border-purple-100 text-xs"><b>${a.customerName}</b> • ${a.date} ${a.time}</div>`).join('') || emptyState('No appointments.')}</div>`; }
-        function renderPayments() { return `<h2 class="text-base font-extrabold text-purple-950">${t('payments')}</h2><div class="space-y-2">${db.payments.map(p => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between"><span>${p.orderId} • ${p.customerName}</span><b>+$${Number(p.amount).toFixed(2)}</b></div>`).join('') || emptyState('No payments.')}</div>`; }
         function renderAttendance() { return `<h2 class="text-base font-extrabold text-purple-950">${t('attendance')}</h2><div class="flex gap-2 mb-3"><button onclick="clockIn()" class="bg-emerald-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl">Clock In</button><button onclick="clockOut()" class="bg-amber-500 text-purple-950 text-xs font-extrabold px-3.5 py-2 rounded-xl">Clock Out</button></div><div class="space-y-2">${db.attendance.slice().reverse().map(a => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between"><span>${a.userName} (${a.date})</span><span>In: ${a.clockIn||'-'} / Out: ${a.clockOut||'-'}</span></div>`).join('') || emptyState('No attendance.')}</div>`; }
         function renderPerformance() { return `<h2 class="text-base font-extrabold text-purple-950">${t('performance')}</h2>${emptyState('Performance view ready.')}`; }
         function renderExpenses() { return `<div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-purple-950">${t('expenses')}</h2><button onclick="openNewExpenseModal()" class="bg-rose-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl">+ Kharash</button></div><div class="space-y-2">${db.expenses.slice().reverse().map(e => `<div class="bg-white p-3.5 rounded-2xl border border-purple-100 text-xs flex justify-between"><span>${e.category} • ${e.desc||''}</span><b class="text-rose-600">-$${Number(e.amount).toFixed(2)}</b></div>`).join('') || emptyState('No expenses.')}</div>`; }
@@ -789,6 +789,7 @@
                             <div><p class="text-[10px] text-slate-500">Deposit</p><p class="font-extrabold text-emerald-700">$${Number(o.deposit || 0).toFixed(2)}</p></div>
                             <div><p class="text-[10px] text-slate-500">Balance</p><p class="font-extrabold ${bal > 0 ? 'text-rose-600' : 'text-emerald-700'}">$${bal.toFixed(2)}</p></div>
                         </div>
+                        ${bal > 0 ? `<button onclick="openRecordPaymentModal('${o.id}')" class="w-full bg-purple-900 hover:bg-purple-950 text-white font-extrabold py-2.5 rounded-xl flex items-center justify-center gap-2"><i class="fa-solid fa-money-bill-wave text-amber-300"></i>Qor Lacag-bixin (Harsan: $${bal.toFixed(2)})</button>` : `<div class="text-center text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl py-2">Lacagta dalabkan waa dhammaystiran tahay</div>`}
                     ` : ''}
 
                     <div class="bg-white border border-purple-100 rounded-2xl p-3 space-y-2">
@@ -814,19 +815,95 @@
         function startOrder(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'In Progress'; saveDB(); closeModal(); navigate('orders'); }
         function submitForApproval(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'Pending Approval'; saveDB(); closeModal(); navigate('orders'); }
         function approveOrder(id) { const o = db.orders.find(x => x.id === id); if (!o) return; o.status = 'Approved / Completed'; saveDB(); closeModal(); navigate('orders'); }
-        function openNewExpenseModal() { openModal('Kharash Cusub', `<form onsubmit="saveExpense(event)" class="space-y-3 text-xs"><input id="ex-cat" required value="Kharash Kale" class="w-full border rounded-xl p-2.5"><input id="ex-desc" placeholder="Faahfaahin" class="w-full border rounded-xl p-2.5"><input id="ex-amt" type="number" step="0.01" required placeholder="Lacagta ($)" class="w-full border rounded-xl p-2.5"><button class="w-full bg-rose-600 text-white font-bold py-3 rounded-xl">Kaydi</button></form>`); }
-        function saveExpense(e) { e.preventDefault(); db.expenses.push({ id: 'ex_' + Date.now(), category: val('ex-cat'), desc: val('ex-desc'), amount: Number(val('ex-amt')), date: new Date().toISOString().split('T')[0] }); saveDB(); closeModal(); navigate('expenses'); }
-        function clockIn() { const today = new Date().toISOString().split('T')[0]; const now = new Date().toTimeString().slice(0,5); db.attendance.push({ id: 'att_' + Date.now(), userId: currentUser.id, userName: currentUser.name, date: today, clockIn: now, clockOut: '' }); saveDB(); navigate('attendance'); }
-        function clockOut() { const today = new Date().toISOString().split('T')[0]; const now = new Date().toTimeString().slice(0,5); const rec = db.attendance.find(a => a.userId === currentUser.id && a.date === today); if (rec) rec.clockOut = now; saveDB(); navigate('attendance'); }
-        const val = (id) => (document.getElementById(id)?.value || '').trim();
-        function emptyState(msg) { return `<div class="text-center py-8 text-xs text-slate-400 font-semibold">${msg}</div>`; }
-        function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(window._toastTimer); window._toastTimer = setTimeout(() => t.classList.add('hidden'), 2600); }
 
-        window.addEventListener('DOMContentLoaded', async () => {
-            applyI18n(); populateLogin();
-            if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js').then(r => r.update()).catch(() => {});
-            await pullFromSupabase(true); subscribeRealtime();
-        });
-    </script>
-</body>
-</html>
+        function openRecordPaymentModal(preselectedOrderId = '') {
+            if (!isAdmin()) return;
+            const unpaidOrders = db.orders.filter(o => orderBalance(o) > 0);
+            if (!unpaidOrders.length) {
+                showToast('Dhammaan dalabaadka lacagtooda waa laga bixiyey!');
+                return;
+            }
+            const selectedId = unpaidOrders.some(o => o.id === preselectedOrderId) ? preselectedOrderId : unpaidOrders[0].id;
+            const today = new Date().toISOString().split('T')[0];
+
+            openModal('Qor Lacag-bixin (Partial / Full)', `
+                <form onsubmit="saveOrderPayment(event)" class="space-y-3 text-xs">
+                    <div>
+                        <label class="block font-bold text-purple-950 mb-1">Dooro Dalabka</label>
+                        <select id="pay-order" onchange="syncPaymentHint()" required class="w-full border rounded-xl p-2.5 bg-white">
+                            ${unpaidOrders.map(o => {
+                                const c = getCustomer(o.customerId);
+                                const b = orderBalance(o);
+                                return `<option value="${o.id}" data-bal="${b.toFixed(2)}" ${o.id === selectedId ? 'selected' : ''}>${o.id} • ${c.name} (Harsan: $${b.toFixed(2)})</option>`;
+                            }).join('')}
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block font-bold text-purple-950 mb-1">Lacagta La Bixiyey ($)</label>
+                            <input id="pay-amount" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full border rounded-xl p-2.5">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-purple-950 mb-1">Habka Bixinta</label>
+                            <select id="pay-method" class="w-full border rounded-xl p-2.5 bg-white">
+                                <option value="EVC Plus">EVC Plus</option>
+                                <option value="Cash">Cash</option>
+                                <option value="Zaad / Sahal">Zaad / Sahal</option>
+                                <option value="Bank">Bank</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-purple-950 mb-1">Taariikhda</label>
+                        <input id="pay-date" type="date" value="${today}" required class="w-full border rounded-xl p-2.5">
+                    </div>
+                    <p id="pay-hint" class="text-[11px] text-slate-500"></p>
+                    <button type="submit" class="w-full gold-gradient text-purple-950 font-extrabold py-3 rounded-xl shadow">Kaydi Lacagta</button>
+                </form>
+            `);
+            syncPaymentHint();
+        }
+
+        function syncPaymentHint() {
+            const sel = document.getElementById('pay-order');
+            const hint = document.getElementById('pay-hint');
+            if (!sel || !hint) return;
+            const opt = sel.options[sel.selectedIndex];
+            const bal = Number(opt?.getAttribute('data-bal') || 0);
+            hint.textContent = `Haraaga ugu badan ee la bixin karo: $${bal.toFixed(2)} (waa bixin kartaa qayb ka mid ah).`;
+        }
+
+        function saveOrderPayment(e) {
+            e.preventDefault();
+            if (!isAdmin()) return;
+            const orderId = val('pay-order');
+            const amount = Number(val('pay-amount'));
+            const method = val('pay-method') || 'Cash';
+            const date = val('pay-date') || new Date().toISOString().split('T')[0];
+            const o = db.orders.find(x => x.id === orderId);
+            if (!o || !Number.isFinite(amount) || amount <= 0) {
+                showToast('Fadlan geli lacag sax ah!');
+                return;
+            }
+            const bal = orderBalance(o);
+            if (amount > bal + 0.001) {
+                showToast(`Lacagtu kama badnaan karto haraaga ($${bal.toFixed(2)})!`);
+                return;
+            }
+            const c = getCustomer(o.customerId);
+            o.deposit = Number(o.deposit || 0) + amount;
+            db.payments.push({
+                id: 'pay_' + Date.now(),
+                orderId: o.id,
+                customerId: o.customerId,
+                customerName: c.name,
+                amount,
+                method,
+                date
+            });
+            saveDB();
+            closeModal();
+            showToast(`Lacag $${amount.toFixed(2)} ayaa lagu daray ${o.id}!`);
+            if (currentView === 'payments') navigate('payments');
+            else { navigate('orders', orderFilter); openOrderDetail(o.id); }
+        }
