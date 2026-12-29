@@ -69,7 +69,7 @@
         <button onclick="openSidebar()" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-300" aria-label="Menu">☰</button>
         <div class="min-w-0">
           <p class="text-sm font-black truncate">Al Qaasimi tailor Pro</p>
-          <p id="header-user" class="text-[11px] text-purple-200 truncate">Main Admin</p>
+          <p id="header-user" class="text-[11px] text-purple-200 truncate">Qaasim Ibraahim Gureey</p>
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -127,7 +127,7 @@
       deletedIds: { customers: [], orders: [], payments: [], expenses: [], employees: [], attendance: [], admins: [], designs: [] },
       adminPin: '0000',
       admins: [
-        { id: 'adm-main', name: 'Main Admin', phone: '', pin: '0000', isPrimary: true }
+        { id: 'adm-main', name: 'Qaasim Ibraahim Gureey', phone: '', pin: '0000', isPrimary: true }
       ],
       customers: [],
       employees: [
@@ -161,21 +161,18 @@
           : base.employees.filter(e => !deletedEmp.has(e.id));
         const admins = Array.isArray(parsed.admins) && parsed.admins.length ? parsed.admins : base.admins;
         const mainAdm = admins.find(a => a.id === 'adm-main') || admins[0];
+        if (mainAdm && (!mainAdm.name || mainAdm.name === 'Main Admin')) {
+          mainAdm.name = 'Qaasim Ibraahim Gureey';
+        }
         const effectivePin = parsed.adminPin || mainAdm?.pin || base.adminPin;
         if (mainAdm && !mainAdm.pin) mainAdm.pin = effectivePin;
         return {
           ...base,
           ...parsed,
           adminPin: effectivePin,
-          deletedIds,
           admins,
           employees: mergedEmp,
-          customers: Array.isArray(parsed.customers) ? parsed.customers : [],
-          orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-          payments: Array.isArray(parsed.payments) ? parsed.payments : [],
-          expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
-          attendance: Array.isArray(parsed.attendance) ? parsed.attendance : [],
-          designs: Array.isArray(parsed.designs) ? parsed.designs : base.designs
+          deletedIds
         };
       } catch (_) {
         return cloneDefaultDB();
@@ -313,6 +310,10 @@
           db.admins = mergeById(db.admins, remote.admins, del.admins);
           db.designs = mergeById(db.designs, remote.designs, del.designs);
           if (!db.admins.length) db.admins = cloneDefaultDB().admins;
+          const mainAdmNameFix = (db.admins || []).find(a => a.id === 'adm-main') || db.admins[0];
+          if (mainAdmNameFix && (!mainAdmNameFix.name || mainAdmNameFix.name === 'Main Admin')) {
+            mainAdmNameFix.name = 'Qaasim Ibraahim Gureey';
+          }
 
           const localTs = Number(db.updatedAt || 0);
           const remoteTs = Number(remote.updatedAt || 0);
@@ -400,8 +401,8 @@
     function populateLoginAccounts() {
       const sel = document.getElementById('login-account');
       if (!sel) return;
-      const admins = (db.admins || []).map(a => `<option value="admin:${esc(a.id)}">${esc(a.name)} (Admin)</option>`);
-      const staff = (db.employees || []).filter(e => e.active !== false).map(e => `<option value="emp:${esc(e.id)}">${esc(e.name)} (Employee)</option>`);
+      const admins = (db.admins || []).map(a => `<option value="admin:${esc(a.id)}">${esc(a.name)}</option>`);
+      const staff = (db.employees || []).filter(e => e.active !== false).map(e => `<option value="emp:${esc(e.id)}">${esc(e.name)}</option>`);
       sel.innerHTML = [...admins, ...staff].join('');
     }
 
@@ -427,7 +428,7 @@
         currentRole = 'admin';
         currentAdminId = adm?.id || 'adm-main';
         currentEmployeeId = null;
-        document.getElementById('header-user').textContent = `${adm?.name || 'Main Admin'} (Admin)`;
+        document.getElementById('header-user').textContent = `${adm?.name || 'Qaasim Ibraahim Gureey'} (Admin)`;
         currentTab = 'dashboard';
       } else {
         const emp = (db.employees || []).find(x => x.id === id);
@@ -439,8 +440,8 @@
         currentRole = 'employee';
         currentEmployeeId = emp.id;
         currentAdminId = null;
-        document.getElementById('header-user').textContent = `${emp.name} (Employee)`;
-        currentTab = 'orders';
+        document.getElementById('header-user').textContent = `${emp.name}`;
+        currentTab = 'dashboard';
       }
 
       errEl.classList.add('hidden');
@@ -492,11 +493,60 @@
       showToast(currentLang === 'so' ? 'Luqadda: Af-Soomaali' : 'Language: English');
     }
 
+    // =========================================================================
+    // 3. NOTIFICATIONS & REMINDERS
+    // =========================================================================
+    function getReminderOrders() {
+      const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+      return (db.orders || []).filter(o =>
+        o.status !== 'Picked Up / Delivered' &&
+        o.dueDate && o.dueDate <= tomorrow &&
+        (isAdmin() || o.employeeId === currentEmployeeId)
+      );
+    }
+
+    function updateNotificationBadge() {
+      const el = document.getElementById('notif-count');
+      if (!el) return;
+      const pending = (db.orders || []).filter(o => o.status === 'Pending Approval').length;
+      const dueSoon = getReminderOrders().length;
+      el.textContent = String((isAdmin() ? pending : 0) + dueSoon);
+    }
+
+    function openNotificationsModal() {
+      const dueSoon = getReminderOrders();
+      const pending = isAdmin() ? (db.orders || []).filter(o => o.status === 'Pending Approval') : [];
+      openModal('Notifications & Xasuusin', `
+        <div class="space-y-4">
+          <div>
+            <p class="font-black text-purple-950 mb-1.5">Dalabaadka Dhow / Daahay (${dueSoon.length})</p>
+            ${dueSoon.length ? dueSoon.map(o => `
+              <div onclick="closeModal(); openOrderDetail('${esc(o.id)}')" class="cursor-pointer p-2.5 mb-1.5 rounded-xl bg-amber-50 border border-amber-200 flex justify-between">
+                <span><strong>${esc(o.id)}</strong> • ${esc(o.customerName)}</span>
+                <span class="font-bold text-amber-800">${esc(o.dueDate)}</span>
+              </div>
+            `).join('') : `<p class="text-slate-500">Ma jiraan dalabaad dhow ama daahay.</p>`}
+          </div>
+          ${isAdmin() ? `
+            <div>
+              <p class="font-black text-purple-950 mb-1.5">U Baahan Approval (${pending.length})</p>
+              ${pending.length ? pending.map(o => `
+                <div onclick="closeModal(); openOrderDetail('${esc(o.id)}')" class="cursor-pointer p-2.5 mb-1.5 rounded-xl bg-purple-50 border border-purple-200 flex justify-between">
+                  <span><strong>${esc(o.id)}</strong> • ${esc(o.customerName)}</span>
+                  <span class="font-bold text-purple-800">Approve</span>
+                </div>
+              `).join('') : `<p class="text-slate-500">Ma jiraan dalabaad sugaya approval.</p>`}
+            </div>
+          ` : ''}
+        </div>
+      `);
+    }
+
     const NAV_ITEMS = [
-      { id: 'dashboard', key: 'dashboard', adminOnly: true },
+      { id: 'dashboard', key: 'dashboard', adminOnly: false },
       { id: 'designs', key: 'designs', adminOnly: false },
       { id: 'orders', key: 'orders', adminOnly: false },
-      { id: 'customers', key: 'customers', adminOnly: false },
+      { id: 'customers', key: 'customers', adminOnly: true },
       { id: 'employees', key: 'employees', adminOnly: true },
       { id: 'payments', key: 'payments', adminOnly: true },
       { id: 'expenses', key: 'expensesLbl', adminOnly: true },
@@ -513,13 +563,13 @@
     }
 
     function navigate(tab) {
-      if (!isAdmin() && ['dashboard', 'employees', 'payments', 'expenses', 'reports', 'settings'].includes(tab)) {
-        tab = 'orders';
+      if (!isAdmin() && ['customers', 'employees', 'payments', 'expenses', 'reports', 'settings'].includes(tab)) {
+        tab = 'dashboard';
       }
       currentTab = tab;
       renderNavs();
       const el = document.getElementById('main-content');
-      if (tab === 'dashboard') return renderDashboard(el);
+      if (tab === 'dashboard') return isAdmin() ? renderDashboard(el) : renderEmployeeDashboard(el);
       if (tab === 'designs') return renderDesignsCatalog(el);
       if (tab === 'orders') return renderOrders(el);
       if (tab === 'customers') return renderCustomers(el);
@@ -531,57 +581,81 @@
     }
 
     // =========================================================================
-    // 3. NOTIFICATIONS & REMINDERS
+    // 4. DASHBOARD + EMPLOYEE DASHBOARD + NAQSHADAHA AL QAASIMI TAILOR PRO
     // =========================================================================
-    function getReminderOrders() {
-      const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-      return (db.orders || []).filter(o => o.status !== 'Picked Up / Delivered' && o.dueDate && o.dueDate <= tomorrow);
-    }
+    function renderEmployeeDashboard(el) {
+      const myOrders = (db.orders || []).filter(o => o.employeeId === currentEmployeeId);
+      const assigned = myOrders.filter(o => o.status === 'Assigned');
+      const inProgress = myOrders.filter(o => o.status === 'In Progress');
+      const pending = myOrders.filter(o => o.status === 'Pending Approval');
+      const ready = myOrders.filter(o => o.status === 'Approved / Completed' || o.status === 'Picked Up / Delivered');
+      const urgent = myOrders.filter(o => o.urgent && o.status !== 'Picked Up / Delivered');
+      const emp = (db.employees || []).find(e => e.id === currentEmployeeId);
+      const empName = emp?.name || 'Shaqaale';
 
-    function updateNotificationBadge() {
-      const badge = document.getElementById('notif-count');
-      if (!badge) return;
-      const dueAlerts = getReminderOrders().length;
-      const pendingApprovals = (db.orders || []).filter(o => o.status === 'Pending Approval').length;
-      badge.textContent = String(dueAlerts + pendingApprovals);
-    }
-
-    function openNotificationsModal() {
-      const reminders = getReminderOrders();
-      const approvals = (db.orders || []).filter(o => o.status === 'Pending Approval');
-      openModal('Notifications & Reminders', `
-        <div class="space-y-4">
-          <div class="space-y-2">
-            <h4 class="font-black text-purple-950">${esc(t('reminders'))} (${reminders.length})</h4>
-            ${reminders.length ? reminders.map(o => `
-              <div onclick="closeModal(); openOrderDetail('${esc(o.id)}')" class="cursor-pointer p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between">
-                <div>
-                  <p class="font-black text-slate-900">${esc(o.id)} — ${esc(o.customerName)}</p>
-                  <p class="text-[11px] text-slate-600">${esc(o.garmentType || 'Xijaab')} • Due: ${esc(o.dueDate)}</p>
-                </div>
-                <span class="text-[10px] font-extrabold px-2 py-1 rounded-full bg-amber-200 text-amber-950">${esc(o.status)}</span>
-              </div>
-            `).join('') : `<p class="text-slate-500">Ma jiraan dalabaad degdeg ah ama daahay.</p>`}
+      el.innerHTML = `
+        <div class="bg-gradient-to-br from-purple-950 via-purple-900 to-fuchsia-950 text-white rounded-3xl p-5 shadow-lg flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Al Qaasimi tailor Pro</p>
+            <h2 class="text-lg font-black">Ku soo dhawoow, ${esc(empName)} 👋</h2>
+            <p class="text-xs text-purple-200 mt-0.5">Halkan ka la soco dalabaadkaaga iyo shaqooyinka degdegga ah.</p>
           </div>
-          <div class="space-y-2">
-            <h4 class="font-black text-purple-950">${esc(t('pendingApproval'))} (${approvals.length})</h4>
-            ${approvals.length ? approvals.map(o => `
-              <div onclick="closeModal(); openOrderDetail('${esc(o.id)}')" class="cursor-pointer p-3 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-between">
-                <div>
-                  <p class="font-black text-slate-900">${esc(o.id)} — ${esc(o.customerName)}</p>
-                  <p class="text-[11px] text-slate-600">${esc(o.employeeName || 'Shaqaale')}</p>
-                </div>
-                <span class="text-[10px] font-extrabold px-2 py-1 rounded-full bg-purple-200 text-purple-950">Review</span>
-              </div>
-            `).join('') : `<p class="text-slate-500">Ma jiraan dalabaad sugaya approval.</p>`}
+          <div class="flex flex-wrap gap-2">
+            <button onclick="navigate('orders')" class="px-4 py-2 rounded-xl gold-btn text-xs font-black shadow">Dhammaan Dalabaadkayga</button>
+            <button onclick="navigate('designs')" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/20 text-white text-xs font-bold">Naqshadaha</button>
           </div>
         </div>
-      `);
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div onclick="navigate('orders')" class="cursor-pointer bg-white rounded-2xl p-4 border border-purple-200 hover:border-purple-400 transition">
+            <p class="text-[11px] text-slate-500 font-semibold">Cusub (Assigned)</p>
+            <p class="text-2xl font-black text-purple-950">${assigned.length}</p>
+          </div>
+          <div onclick="navigate('orders')" class="cursor-pointer bg-white rounded-2xl p-4 border border-blue-200 hover:border-blue-400 transition">
+            <p class="text-[11px] text-slate-500 font-semibold">Socda (In Progress)</p>
+            <p class="text-2xl font-black text-blue-700">${inProgress.length}</p>
+          </div>
+          <div onclick="navigate('orders')" class="cursor-pointer bg-white rounded-2xl p-4 border border-amber-200 hover:border-amber-400 transition">
+            <p class="text-[11px] text-slate-500 font-semibold">Sugaya Approval</p>
+            <p class="text-2xl font-black text-amber-600">${pending.length}</p>
+          </div>
+          <div onclick="navigate('orders')" class="cursor-pointer bg-white rounded-2xl p-4 border border-emerald-200 hover:border-emerald-400 transition">
+            <p class="text-[11px] text-slate-500 font-semibold">Dhammaaday</p>
+            <p class="text-2xl font-black text-emerald-700">${ready.length}</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          <div class="bg-white rounded-2xl p-4 border border-rose-200 space-y-2">
+            <h3 class="text-xs font-black text-rose-700">Dalabaadka DEGDEGA ah (${urgent.length})</h3>
+            ${urgent.length ? urgent.slice(0, 5).map(o => `
+              <div onclick="openOrderDetail('${esc(o.id)}')" class="cursor-pointer p-2.5 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-between text-xs gap-2">
+                <div class="truncate"><strong class="text-rose-900">${esc(o.id)}</strong> • ${esc(o.customerName)}</div>
+                <span class="text-[10px] font-black text-rose-700 shrink-0">${esc(o.dueDate || '-')}</span>
+              </div>
+            `).join('') : `<p class="text-xs text-slate-400">Ma jiraan dalabaad degdeg ah hadda.</p>`}
+          </div>
+
+          <div class="lg:col-span-2 bg-white rounded-2xl p-4 border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-black text-purple-950">Dalabaadkaaga Ugu Dambeeya (${myOrders.length})</h3>
+              <button onclick="navigate('orders')" class="text-[11px] font-bold text-purple-700 underline">Eeg Dhammaan</button>
+            </div>
+            ${myOrders.length ? myOrders.slice(0, 6).map(o => `
+              <div onclick="openOrderDetail('${esc(o.id)}')" class="cursor-pointer py-2 border-b border-slate-100 last:border-0 flex items-center justify-between text-xs gap-2">
+                <div class="truncate">
+                  <strong class="text-purple-950">${esc(o.id)}</strong> • ${esc(o.customerName)}
+                  <span class="text-slate-400">(${esc(o.garmentType || 'Xijaab')})</span>
+                  ${o.urgent ? '<span class="ml-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">DEGDEG</span>' : ''}
+                </div>
+                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 shrink-0">${esc(o.status)}</span>
+              </div>
+            `).join('') : `<p class="text-xs text-slate-400">Weli laguma qorin dalab cusub.</p>`}
+          </div>
+        </div>
+      `;
     }
 
-    // =========================================================================
-    // 4. DASHBOARD + NAQSHADAHA AL QAASIMI TAILOR PRO
-    // =========================================================================
     function renderDashboard(el) {
       const totalRev = (db.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0);
       const totalExp = (db.expenses || []).reduce((s, x) => s + Number(x.amount || 0), 0);
@@ -864,7 +938,12 @@
                 <p class="text-xs text-slate-600">Nooca: <strong>${esc(o.garmentType || 'Xijaab')}</strong> • Shaqaale: <strong>${esc(o.employeeName || '-')}</strong></p>
                 <p class="text-[11px] text-slate-500">La keenay: ${esc(o.orderDate || '-')} • Diyaar: ${esc(o.dueDate || '-')}</p>
                 ${isAdmin() ? `<div class="flex items-center justify-between text-xs pt-1 border-t border-slate-100"><span>Qiimaha: <strong>${money(o.price)}</strong></span><span class="text-amber-700 font-bold">Haraaga: ${money(bal)}</span></div>` : ''}
-                ${isAdmin() && isReady && waUrl ? `<div class="pt-1" onclick="event.stopPropagation()"><a href="${waUrl}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-black">WhatsApp (Diyaar)</a></div>` : ''}
+                <div class="flex items-center justify-between gap-2 pt-1" onclick="event.stopPropagation()">
+                  <div>
+                    ${isAdmin() && isReady && waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-black">WhatsApp (Diyaar)</a>` : ''}
+                  </div>
+                  ${isAdmin() ? `<button type="button" onclick="openDeleteOrderModal('${esc(o.id)}')" class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 text-[11px] font-bold">Tirtir</button>` : ''}
+                </div>
               </div>
             `;
           }).join('') : `<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-500 border border-slate-200 col-span-full">Ma jiraan dalabaad weli.</div>`}
@@ -936,7 +1015,7 @@
             <input id="o-photo" type="file" accept="image/*" onchange="handlePhotoUpload(event)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
           </div>
           <div class="bg-purple-50/70 border border-purple-200 rounded-2xl p-3 space-y-2">
-            <p class="text-[11px] font-black text-purple-950">Cabirrada Dharka (9 Qaybood)</p>
+            <p class="text-[11px] font-black text-purple-950">Cabirka Dharka</p>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <div><label class="block text-[10px] font-bold mb-0.5">1. Qoorta</label><input id="m-neck" placeholder='15"' class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5" /></div>
               <div><label class="block text-[10px] font-bold mb-0.5">2. Garabka</label><input id="m-shoulder" placeholder='16"' class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5" /></div>
@@ -1062,9 +1141,38 @@
             ${isAdmin() && o.status === 'Pending Approval' ? `<button onclick="updateOrderStatus('${esc(o.id)}','Approved / Completed')" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white font-black">Approve</button>` : ''}
             ${isAdmin() && o.status !== 'Picked Up / Delivered' ? `<button onclick="markDeliveredAndPay('${esc(o.id)}')" class="flex-1 py-2.5 rounded-xl gold-btn font-black">Qaatay & Bixiyey (${money(bal)})</button>` : ''}
             ${isAdmin() && waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener" class="py-2.5 px-3.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 font-black">WhatsApp (Diyaar)</a>` : ''}
+            ${isAdmin() ? `<button type="button" onclick="openDeleteOrderModal('${esc(o.id)}')" class="py-2.5 px-3.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 font-black">Tirtir</button>` : ''}
           </div>
         </div>
       `);
+    }
+
+    function openDeleteOrderModal(orderId) {
+      if (!isAdmin()) return;
+      const o = (db.orders || []).find(x => x.id === orderId);
+      if (!o) return;
+      openModal('Xaqiiji Tirtirista Dalabka', `
+        <div class="space-y-4">
+          <p class="text-slate-700">Ma hubtaa inaad tirtirayso dalabka <strong>${esc(o.id)}</strong> (${esc(o.customerName)})? Tani waxay sidoo kale ka saaraysaa liiska lacagaha ku xiran dalabkan.</p>
+          <div class="flex gap-2">
+            <button onclick="confirmDeleteOrder('${esc(o.id)}')" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white font-black">Haa, Tirtir</button>
+            <button onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-800 font-bold">Ka Noqo</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function confirmDeleteOrder(orderId) {
+      if (!isAdmin()) return;
+      db.orders = (db.orders || []).filter(x => x.id !== orderId);
+      markDeleted('orders', orderId);
+      const linkedPays = (db.payments || []).filter(p => p.orderId === orderId);
+      linkedPays.forEach(p => markDeleted('payments', p.id));
+      db.payments = (db.payments || []).filter(p => p.orderId !== orderId);
+      saveDB(true);
+      closeModal();
+      showToast(`Dalabka ${orderId} waa la tirtiray`);
+      navigate('orders');
     }
 
     function updateOrderStatus(orderId, status) {
