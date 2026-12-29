@@ -37,7 +37,7 @@
       <div class="text-center space-y-2">
         <div class="w-16 h-16 mx-auto rounded-2xl gold-btn flex items-center justify-center shadow-xl">
           <svg class="w-9 h-9 text-purple-950" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243zm0-5.758a3 3 0 10-4.243 4.243 3 3 0 004.243 4.243z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243zm0-5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243z" />
           </svg>
         </div>
         <h1 class="text-2xl font-black tracking-tight">Al Qaasimi tailor Pro</h1>
@@ -90,7 +90,7 @@
         </div>
         <div id="sidebar-nav" class="space-y-1"></div>
       </div>
-      <p class="text-[10px] text-purple-300/70">Queued Supabase Sync + Local Cache</p>
+      <p class="text-[10px] text-purple-300/70">Auto Supabase Sync + Local Cache</p>
     </aside>
 
     <!-- Main Content -->
@@ -113,13 +113,14 @@
 
   <script>
     // =========================================================================
-    // 1. CONFIG, STORAGE & QUEUED SUPABASE SYNC
+    // 1. CONFIG, STORAGE & AUTO + QUEUED SUPABASE SYNC
     // =========================================================================
     const SUPABASE_URL = '';
     const SUPABASE_ANON_KEY = '';
     const SUPABASE_ROW_ID = 'app_state';
     const STORAGE_KEY = 'al_qaasimi_db_v2';
     const SNAPSHOT_KEY = 'al_qaasimi_backup_v2';
+    const AUTO_SYNC_INTERVAL_MS = 20000;
 
     const DEFAULT_DB = {
       updatedAt: Date.now(),
@@ -143,26 +144,41 @@
       ]
     };
 
+    function cloneDefaultDB() {
+      return JSON.parse(JSON.stringify(DEFAULT_DB));
+    }
+
     function loadDB() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(SNAPSHOT_KEY);
-        if (!raw) return structuredClone(DEFAULT_DB);
+        if (!raw) return cloneDefaultDB();
         const parsed = JSON.parse(raw);
+        const base = cloneDefaultDB();
+        const deletedIds = { ...base.deletedIds, ...(parsed.deletedIds || {}) };
+        const deletedEmp = new Set(deletedIds.employees || []);
+        const mergedEmp = Array.isArray(parsed.employees)
+          ? parsed.employees.filter(e => !deletedEmp.has(e.id))
+          : base.employees.filter(e => !deletedEmp.has(e.id));
+        const admins = Array.isArray(parsed.admins) && parsed.admins.length ? parsed.admins : base.admins;
+        const mainAdm = admins.find(a => a.id === 'adm-main') || admins[0];
+        const effectivePin = parsed.adminPin || mainAdm?.pin || base.adminPin;
+        if (mainAdm && !mainAdm.pin) mainAdm.pin = effectivePin;
         return {
-          ...structuredClone(DEFAULT_DB),
+          ...base,
           ...parsed,
-          deletedIds: { ...structuredClone(DEFAULT_DB.deletedIds), ...(parsed.deletedIds || {}) },
-          admins: Array.isArray(parsed.admins) && parsed.admins.length ? parsed.admins : structuredClone(DEFAULT_DB.admins),
-          employees: Array.isArray(parsed.employees) ? parsed.employees : structuredClone(DEFAULT_DB.employees),
+          adminPin: effectivePin,
+          deletedIds,
+          admins,
+          employees: mergedEmp,
           customers: Array.isArray(parsed.customers) ? parsed.customers : [],
           orders: Array.isArray(parsed.orders) ? parsed.orders : [],
           payments: Array.isArray(parsed.payments) ? parsed.payments : [],
           expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
           attendance: Array.isArray(parsed.attendance) ? parsed.attendance : [],
-          designs: Array.isArray(parsed.designs) ? parsed.designs : structuredClone(DEFAULT_DB.designs)
+          designs: Array.isArray(parsed.designs) ? parsed.designs : base.designs
         };
       } catch (_) {
-        return structuredClone(DEFAULT_DB);
+        return cloneDefaultDB();
       }
     }
 
@@ -177,6 +193,7 @@
     let lastSyncTime = '';
     let pendingPhotoDataUrl = '';
     let pendingDesignPhotoDataUrl = '';
+    let autoSyncTimer = null;
 
     function setSyncBadge(text, colorClass = 'text-emerald-300') {
       const el = document.getElementById('sync-badge');
@@ -295,18 +312,26 @@
           db.attendance = mergeById(db.attendance, remote.attendance, del.attendance);
           db.admins = mergeById(db.admins, remote.admins, del.admins);
           db.designs = mergeById(db.designs, remote.designs, del.designs);
-          if (!db.admins.length) db.admins = structuredClone(DEFAULT_DB.admins);
+          if (!db.admins.length) db.admins = cloneDefaultDB().admins;
 
           const localTs = Number(db.updatedAt || 0);
           const remoteTs = Number(remote.updatedAt || 0);
           if (remoteTs > localTs) {
-            if (remote.adminPin) db.adminPin = remote.adminPin;
+            if (remote.adminPin) {
+              db.adminPin = remote.adminPin;
+              const mainAdm = (db.admins || []).find(a => a.id === 'adm-main') || db.admins[0];
+              if (mainAdm) mainAdm.pin = remote.adminPin;
+            }
             db.updatedAt = remoteTs;
+          } else {
+            const mainAdm = (db.admins || []).find(a => a.id === 'adm-main') || db.admins[0];
+            if (mainAdm && db.adminPin) mainAdm.pin = db.adminPin;
           }
 
           saveDB(false);
           populateLoginAccounts();
-          if (document.getElementById('app-shell') && !document.getElementById('app-shell').classList.contains('hidden')) {
+          const modalOpen = !document.getElementById('modal-backdrop')?.classList.contains('hidden');
+          if (!modalOpen && document.getElementById('app-shell') && !document.getElementById('app-shell').classList.contains('hidden')) {
             navigate(currentTab);
           }
         }
@@ -323,6 +348,25 @@
           pushToSupabase();
         }
       }
+    }
+
+    function startAutoSync() {
+      if (autoSyncTimer) clearInterval(autoSyncTimer);
+      autoSyncTimer = setInterval(() => {
+        if (!document.hidden && navigator.onLine) {
+          pullFromSupabase(false);
+        }
+      }, AUTO_SYNC_INTERVAL_MS);
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && navigator.onLine) {
+          pullFromSupabase(false);
+        }
+      });
+
+      window.addEventListener('online', () => {
+        pullFromSupabase(false);
+      });
     }
 
     function markDeleted(bucket, id) {
@@ -342,6 +386,16 @@
     const money = (n) => '$' + Number(n || 0).toFixed(2);
     const val = (id) => (document.getElementById(id)?.value || '').trim();
     const isAdmin = () => currentRole === 'admin';
+
+    function orderPaidTotal(order) {
+      return (db.payments || [])
+        .filter(p => p.orderId === order.id)
+        .reduce((s, p) => s + Number(p.amount || 0), 0);
+    }
+
+    function orderBalance(order) {
+      return Math.max(0, Number(order.price || 0) - orderPaidTotal(order));
+    }
 
     function populateLoginAccounts() {
       const sel = document.getElementById('login-account');
@@ -414,17 +468,17 @@
     const I18N = {
       so: {
         dashboard: 'Dashboard', designs: 'Naqshadaha', orders: 'Dalabaadka', customers: 'Macaamiisha', employees: 'Shaqaalaha',
-        payments: 'Lacagaha', expensesLbl: 'Kharashaadka', attendance: 'Xaadirinta', reports: 'Warbixinnada',
+        payments: 'Lacagaha', expensesLbl: 'Kharashaadka', reports: 'Warbixinnada',
         settings: 'Settings', newOrder: '+ Dalab Cusub', revenue: 'Dakhliga (Payments)', dueLbl: 'Haraaga (Due)',
         readyLbl: 'Diyaar Ah', reminders: 'Xasuusin / Dalabaadka Dhow ama Daahay', pendingApproval: 'U Baahan Approval',
-        staffToday: 'Shaqaalaha Maanta Jooga', recentOrders: 'Dalabaadka Ugu Dambeeya'
+        recentOrders: 'Dalabaadka Ugu Dambeeya'
       },
       en: {
         dashboard: 'Dashboard', designs: 'Designs', orders: 'Orders', customers: 'Customers', employees: 'Employees',
-        payments: 'Payments', expensesLbl: 'Expenses', attendance: 'Attendance', reports: 'Reports',
+        payments: 'Payments', expensesLbl: 'Expenses', reports: 'Reports',
         settings: 'Settings', newOrder: '+ New Order', revenue: 'Revenue (Payments)', dueLbl: 'Balance (Due)',
         readyLbl: 'Ready Orders', reminders: 'Reminders / Due or Overdue Orders', pendingApproval: 'Pending Approval',
-        staffToday: 'Staff Present Today', recentOrders: 'Recent Orders'
+        recentOrders: 'Recent Orders'
       }
     };
 
@@ -446,7 +500,6 @@
       { id: 'employees', key: 'employees', adminOnly: true },
       { id: 'payments', key: 'payments', adminOnly: true },
       { id: 'expenses', key: 'expensesLbl', adminOnly: true },
-      { id: 'attendance', key: 'attendance', adminOnly: false },
       { id: 'reports', key: 'reports', adminOnly: true },
       { id: 'settings', key: 'settings', adminOnly: true }
     ];
@@ -473,7 +526,6 @@
       if (tab === 'employees') return renderEmployees(el);
       if (tab === 'payments') return renderPayments(el);
       if (tab === 'expenses') return renderExpenses(el);
-      if (tab === 'attendance') return renderAttendance(el);
       if (tab === 'reports') return renderReports(el);
       if (tab === 'settings') return renderSettings(el);
     }
@@ -505,7 +557,7 @@
               <div onclick="closeModal(); openOrderDetail('${esc(o.id)}')" class="cursor-pointer p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between">
                 <div>
                   <p class="font-black text-slate-900">${esc(o.id)} — ${esc(o.customerName)}</p>
-                  <p class="text-[11px] text-slate-600">${esc(o.garmentType || 'Dhar')} • Due: ${esc(o.dueDate)}</p>
+                  <p class="text-[11px] text-slate-600">${esc(o.garmentType || 'Xijaab')} • Due: ${esc(o.dueDate)}</p>
                 </div>
                 <span class="text-[10px] font-extrabold px-2 py-1 rounded-full bg-amber-200 text-amber-950">${esc(o.status)}</span>
               </div>
@@ -533,26 +585,82 @@
     function renderDashboard(el) {
       const totalRev = (db.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0);
       const totalExp = (db.expenses || []).reduce((s, x) => s + Number(x.amount || 0), 0);
+      const netProfit = totalRev - totalExp;
       const totalDue = (db.orders || []).reduce((s, o) => s + orderBalance(o), 0);
-      const readyCount = (db.orders || []).filter(o => o.status === 'Approved / Completed').length;
+      const orders = db.orders || [];
+      const readyCount = orders.filter(o => o.status === 'Approved / Completed').length;
+      const inProgressCount = orders.filter(o => o.status === 'In Progress').length;
+      const assignedCount = orders.filter(o => o.status === 'Assigned').length;
+      const urgentCount = orders.filter(o => o.urgent && o.status !== 'Picked Up / Delivered').length;
       const reminders = getReminderOrders();
-      const pendingApprovals = (db.orders || []).filter(o => o.status === 'Pending Approval');
-      const today = new Date().toISOString().slice(0, 10);
-      const presentStaff = (db.employees || []).filter(e =>
-        e.active !== false && db.attendance.some(a => a.date === today && a.employeeId === e.id && a.status === 'Present')
-      );
-      const recentOrders = (db.orders || []).slice(0, 5);
+      const pendingApprovals = orders.filter(o => o.status === 'Pending Approval');
+      const recentOrders = orders.slice(0, 6);
+      const staff = (db.employees || []).filter(e => e.active !== false && !String(e.id || '').startsWith('adm'));
+
+      const byMethod = { 'EVC Plus': 0, 'eDhab': 0, 'Waafi': 0 };
+      (db.payments || []).forEach(p => {
+        const m = p.method || 'EVC Plus';
+        byMethod[m] = (byMethod[m] || 0) + Number(p.amount || 0);
+      });
 
       el.innerHTML = `
-        <div class="flex items-center justify-between">
-          <h2 class="text-base font-black text-purple-950">${esc(t('dashboard'))}</h2>
-          <button onclick="openNewOrderModal()" class="px-4 py-2 rounded-2xl gold-btn text-xs font-black shadow">${esc(t('newOrder'))}</button>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-black text-purple-950">${esc(t('dashboard'))}</h2>
+            <p class="text-[11px] text-slate-500">Guudmarka ganacsigaaga — taabo kaar kasta si aad u furto qaybtiisa.</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="openNewOrderModal()" class="px-3.5 py-2 rounded-xl gold-btn text-xs font-black shadow">${esc(t('newOrder'))}</button>
+            <button onclick="openCustomerModal()" class="px-3 py-2 rounded-xl bg-purple-900 text-white text-xs font-bold">+ Macmiil</button>
+            <button onclick="openRecordPaymentModal()" class="px-3 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold">+ Lacag</button>
+            <button onclick="openAddExpenseModal()" class="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">+ Kharash</button>
+          </div>
         </div>
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div class="bg-white rounded-2xl p-4 border border-slate-200"><p class="text-xs text-slate-500">${esc(t('revenue'))}</p><p class="text-xl font-black text-emerald-700">${money(totalRev)}</p></div>
-          <div class="bg-white rounded-2xl p-4 border border-slate-200"><p class="text-xs text-slate-500">${esc(t('expensesLbl'))}</p><p class="text-xl font-black text-rose-600">${money(totalExp)}</p></div>
-          <div class="bg-white rounded-2xl p-4 border border-slate-200"><p class="text-xs text-slate-500">${esc(t('dueLbl'))}</p><p class="text-xl font-black text-amber-600">${money(totalDue)}</p></div>
-          <div class="bg-white rounded-2xl p-4 border border-slate-200"><p class="text-xs text-slate-500">${esc(t('readyLbl'))}</p><p class="text-xl font-black text-purple-950">${readyCount}</p></div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-6 gap-2.5">
+          <div onclick="navigate('payments')" class="cursor-pointer bg-white rounded-2xl p-3.5 border border-slate-200 hover:border-emerald-400 transition">
+            <p class="text-[11px] text-slate-500 font-semibold">${esc(t('revenue'))}</p>
+            <p class="text-lg font-black text-emerald-700">${money(totalRev)}</p>
+          </div>
+          <div onclick="navigate('expenses')" class="cursor-pointer bg-white rounded-2xl p-3.5 border border-slate-200 hover:border-rose-400 transition">
+            <p class="text-[11px] text-slate-500 font-semibold">${esc(t('expensesLbl'))}</p>
+            <p class="text-lg font-black text-rose-600">${money(totalExp)}</p>
+          </div>
+          <div onclick="navigate('reports')" class="cursor-pointer bg-white rounded-2xl p-3.5 border border-slate-200 hover:border-purple-400 transition">
+            <p class="text-[11px] text-slate-500 font-semibold">Faa'iidada (Net)</p>
+            <p class="text-lg font-black ${netProfit >= 0 ? 'text-purple-950' : 'text-rose-600'}">${money(netProfit)}</p>
+          </div>
+          <div onclick="navigate('orders')" class="cursor-pointer bg-white rounded-2xl p-3.5 border border-slate-200 hover:border-amber-400 transition">
+            <p class="text-[11px] text-slate-500 font-semibold">${esc(t('dueLbl'))}</p>
+            <p class="text-lg font-black text-amber-600">${money(totalDue)}</p>
+          </div>
+          <div onclick="navigate('customers')" class="cursor-pointer bg-white rounded-2xl p-3.5 border border-slate-200 hover:border-fuchsia-400 transition">
+            <p class="text-[11px] text-slate-500 font-semibold">${esc(t('customers'))}</p>
+            <p class="text-lg font-black text-fuchsia-900">${(db.customers || []).length}</p>
+          </div>
+          <div onclick="navigate('designs')" class="cursor-pointer bg-white rounded-2xl p-3.5 border border-slate-200 hover:border-amber-400 transition">
+            <p class="text-[11px] text-slate-500 font-semibold">${esc(t('designs'))}</p>
+            <p class="text-lg font-black text-purple-900">${(db.designs || []).length}</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div onclick="navigate('orders')" class="cursor-pointer bg-purple-50 rounded-2xl p-3 border border-purple-200 flex items-center justify-between">
+            <span class="text-xs font-bold text-purple-900">Assigned</span>
+            <span class="text-base font-black text-purple-950">${assignedCount}</span>
+          </div>
+          <div onclick="navigate('orders')" class="cursor-pointer bg-blue-50 rounded-2xl p-3 border border-blue-200 flex items-center justify-between">
+            <span class="text-xs font-bold text-blue-900">In Progress</span>
+            <span class="text-base font-black text-blue-950">${inProgressCount}</span>
+          </div>
+          <div onclick="navigate('orders')" class="cursor-pointer bg-emerald-50 rounded-2xl p-3 border border-emerald-200 flex items-center justify-between">
+            <span class="text-xs font-bold text-emerald-900">${esc(t('readyLbl'))}</span>
+            <span class="text-base font-black text-emerald-950">${readyCount}</span>
+          </div>
+          <div onclick="navigate('orders')" class="cursor-pointer bg-rose-50 rounded-2xl p-3 border border-rose-200 flex items-center justify-between">
+            <span class="text-xs font-bold text-rose-900">DEGDEG</span>
+            <span class="text-base font-black text-rose-700">${urgentCount}</span>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
@@ -576,58 +684,45 @@
             `).join('') : `<p class="text-xs text-slate-400">Ma jiraan dalabaad sugaya.</p>`}
           </div>
 
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2">
-            <h3 class="text-xs font-black text-emerald-700">${esc(t('staffToday'))} (${presentStaff.length})</h3>
-            ${presentStaff.length ? presentStaff.map(e => `
-              <div class="p-2.5 rounded-xl bg-emerald-50 text-xs font-bold text-emerald-900">${esc(e.name)}</div>
-            `).join('') : `<p class="text-xs text-slate-400">Weli lama xaadirin maanta.</p>`}
-          </div>
-        </div>
-
-        <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2">
-          <div class="flex items-center justify-between">
-            <h3 class="text-xs font-black text-purple-950">${esc(t('recentOrders'))}</h3>
-            <button onclick="navigate('orders')" class="text-[11px] font-bold text-purple-700 underline">${esc(t('orders'))}</button>
-          </div>
-          ${recentOrders.length ? recentOrders.map(o => `
-            <div onclick="openOrderDetail('${esc(o.id)}')" class="cursor-pointer py-2 border-b border-slate-100 last:border-0 flex items-center justify-between text-xs">
-              <div><strong class="text-purple-950">${esc(o.id)}</strong> • ${esc(o.customerName)} <span class="text-slate-400">(${esc(o.garmentType || 'Dhar')})</span> ${o.urgent ? '<span class="ml-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">DEGDEG</span>' : ''}</div>
-              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${esc(o.status)}</span>
-            </div>
-          `).join('') : `<p class="text-xs text-slate-400">Ma jiraan dalabaad weli.</p>`}
-        </div>
-
-        <!-- Naqshadaha Al Qaasimi Tailor Pro (Catalog for Customers) -->
-        <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-black text-purple-950">Naqshadaha Al Qaasimi Tailor Pro</h3>
-              <p class="text-[11px] text-slate-500">Sawirka naqshadda iyo cabirkeeda si macaamiishu u doortaan.</p>
-            </div>
-            <button onclick="openAddDesignModal()" class="px-3.5 py-2 rounded-xl gold-btn text-xs font-black shadow">+ Ku Dar Naqshad</button>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            ${(db.designs || []).length ? (db.designs || []).map(d => `
-              <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col justify-between">
-                <div>
-                  ${d.photo
-                    ? `<img src="${d.photo}" alt="${esc(d.title)}" class="w-full h-36 object-cover bg-white" />`
-                    : `<div class="w-full h-36 bg-gradient-to-br from-purple-900 to-fuchsia-900 text-amber-200 flex flex-col items-center justify-center p-3 text-center"><span class="text-xs font-black">${esc(d.category || 'Naqshad')}</span><span class="text-[10px] text-purple-200 mt-1">Sawir lama gelin</span></div>`
-                  }
-                  <div class="p-3 space-y-1">
-                    <div class="flex items-center justify-between gap-2">
-                      <p class="text-xs font-black text-purple-950 truncate">${esc(d.title)}</p>
-                      <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 shrink-0">${esc(d.category || 'Kale')}</span>
-                    </div>
-                    ${d.measurements ? `<p class="text-[11px] text-slate-700 font-medium">Cabirka: ${esc(d.measurements)}</p>` : ''}
-                  </div>
-                </div>
-                <div class="px-3 pb-3 flex items-center gap-1.5">
-                  <button type="button" onclick="selectDesignForOrder('${esc(d.id)}')" class="flex-1 py-2 rounded-xl bg-purple-950 text-amber-300 text-[11px] font-black">Dooro Dalabkan</button>
-                  <button type="button" onclick="deleteDesign('${esc(d.id)}')" class="px-2.5 py-2 rounded-xl bg-rose-50 text-rose-700 text-[11px] font-bold">Tirtir</button>
-                </div>
+          <div onclick="navigate('payments')" class="cursor-pointer bg-white rounded-2xl p-4 border border-slate-200 space-y-2 hover:border-emerald-300 transition">
+            <h3 class="text-xs font-black text-emerald-800">Hababka Lacag-bixinta</h3>
+            ${['EVC Plus', 'eDhab', 'Waafi'].map(m => `
+              <div class="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 last:border-0">
+                <span class="font-bold text-slate-700">${m}</span>
+                <span class="font-black text-emerald-700">${money(byMethod[m] || 0)}</span>
               </div>
-            `).join('') : `<p class="text-xs text-slate-400 col-span-full">Weli naqshado lama darin. Taabo "+ Ku Dar Naqshad".</p>`}
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-black text-purple-950">Shaqaalaha & Shaqada (${staff.length})</h3>
+              <button onclick="navigate('employees')" class="text-[11px] font-bold text-purple-700 underline">Eeg</button>
+            </div>
+            ${staff.length ? staff.map(e => {
+              const activeJobs = orders.filter(o => o.employeeId === e.id && o.status !== 'Picked Up / Delivered').length;
+              return `
+                <div onclick="navigate('employees')" class="cursor-pointer py-1.5 border-b border-slate-100 last:border-0 flex items-center justify-between text-xs">
+                  <span class="font-bold text-slate-800 truncate">${esc(e.name)}</span>
+                  <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 shrink-0">${activeJobs} dalab</span>
+                </div>
+              `;
+            }).join('') : `<p class="text-xs text-slate-400">Ma jiraan shaqaale.</p>`}
+          </div>
+
+          <div class="lg:col-span-2 bg-white rounded-2xl p-4 border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-black text-purple-950">${esc(t('recentOrders'))}</h3>
+              <button onclick="navigate('orders')" class="text-[11px] font-bold text-purple-700 underline">${esc(t('orders'))}</button>
+            </div>
+            ${recentOrders.length ? recentOrders.map(o => `
+              <div onclick="openOrderDetail('${esc(o.id)}')" class="cursor-pointer py-2 border-b border-slate-100 last:border-0 flex items-center justify-between text-xs gap-2">
+                <div class="truncate"><strong class="text-purple-950">${esc(o.id)}</strong> • ${esc(o.customerName)} <span class="text-slate-400">(${esc(o.garmentType || 'Xijaab')})</span> ${o.urgent ? '<span class="ml-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">DEGDEG</span>' : ''}</div>
+                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0">${esc(o.status)}</span>
+              </div>
+            `).join('') : `<p class="text-xs text-slate-400">Ma jiraan dalabaad weli.</p>`}
           </div>
         </div>
       `;
@@ -684,7 +779,7 @@
             </select>
           </div>
           <div><label class="block font-bold mb-1">Sawirka Naqshadda</label><input type="file" accept="image/*" capture="environment" onchange="handleDesignPhotoUpload(event)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" /></div>
-          <div><label class="block font-bold mb-1">Cabirka Naqshadda</label><textarea id="d-measurements" rows="2" required placeholder="Tusaale: Dherer 56&quot;, Garab 16&quot;, Xabad 42&quot;" class="w-full rounded-xl border border-slate-300 px-3 py-2"></textarea></div>
+          <div><label class="block font-bold mb-1">Cabirka Naqshadda</label><textarea id="d-measurements" rows="2" required placeholder='Tusaale: Dherer 56", Garab 16", Xabad 42"' class="w-full rounded-xl border border-slate-300 px-3 py-2"></textarea></div>
           <button type="submit" class="w-full py-3 rounded-2xl gold-btn font-black">Kaydi Naqshadda</button>
         </form>
       `);
@@ -714,11 +809,7 @@
       saveDB(true);
       closeModal();
       showToast('Naqshadda waa la kaydiyey');
-      if (currentTab === 'designs') {
-        renderDesignsCatalog(document.getElementById('main-content'));
-      } else {
-        renderDashboard(document.getElementById('main-content'));
-      }
+      renderDesignsCatalog(document.getElementById('main-content'));
     }
 
     function deleteDesign(designId) {
@@ -726,11 +817,7 @@
       markDeleted('designs', designId);
       saveDB(true);
       showToast('Naqshadda waa la tirtiray');
-      if (currentTab === 'designs') {
-        renderDesignsCatalog(document.getElementById('main-content'));
-      } else {
-        renderDashboard(document.getElementById('main-content'));
-      }
+      renderDesignsCatalog(document.getElementById('main-content'));
     }
 
     function selectDesignForOrder(designId) {
@@ -745,22 +832,14 @@
     function generateNextOrderId() {
       const nums = (db.orders || []).map(o => Number(String(o.id || '').replace(/\D+/g, '')) || 0);
       const next = Math.max(1000, ...nums) + 1;
-      const id = 'AQ-' + next;
-      unmarkDeleted('orders', id);
-      return id;
-    }
-
-    function orderPaidTotal(o) {
-      const fromPayments = (db.payments || []).filter(p => p.orderId === o.id).reduce((s, p) => s + Number(p.amount || 0), 0);
-      return Math.max(fromPayments, Number(o.deposit || 0));
-    }
-
-    function orderBalance(o) {
-      return Math.max(0, Number(o.price || 0) - orderPaidTotal(o));
+      return 'AQ-' + next;
     }
 
     function renderOrders(el) {
-      const list = isAdmin() ? (db.orders || []) : (db.orders || []).filter(o => o.employeeId === currentEmployeeId);
+      const list = isAdmin()
+        ? (db.orders || [])
+        : (db.orders || []).filter(o => o.employeeId === currentEmployeeId);
+
       el.innerHTML = `
         <div class="flex items-center justify-between">
           <h2 class="text-base font-black text-purple-950">${esc(t('orders'))} (${list.length})</h2>
@@ -769,6 +848,10 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           ${list.length ? list.map(o => {
             const bal = orderBalance(o);
+            const cleanPhone = String(o.customerPhone || '').replace(/\D+/g, '');
+            const isReady = o.status === 'Approved / Completed' || o.status === 'Picked Up / Delivered';
+            const waMsg = encodeURIComponent(`Salaan ${o.customerName}, dalabkaaga ${o.id} (${o.garmentType || 'Xijaab'}) waa diyaar — Al Qaasimi tailor Pro.`);
+            const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${waMsg}` : '';
             return `
               <div onclick="openOrderDetail('${esc(o.id)}')" class="cursor-pointer bg-white rounded-2xl p-4 border border-slate-200 hover:border-purple-400 transition space-y-2">
                 <div class="flex items-center justify-between gap-2">
@@ -781,6 +864,7 @@
                 <p class="text-xs text-slate-600">Nooca: <strong>${esc(o.garmentType || 'Xijaab')}</strong> • Shaqaale: <strong>${esc(o.employeeName || '-')}</strong></p>
                 <p class="text-[11px] text-slate-500">La keenay: ${esc(o.orderDate || '-')} • Diyaar: ${esc(o.dueDate || '-')}</p>
                 ${isAdmin() ? `<div class="flex items-center justify-between text-xs pt-1 border-t border-slate-100"><span>Qiimaha: <strong>${money(o.price)}</strong></span><span class="text-amber-700 font-bold">Haraaga: ${money(bal)}</span></div>` : ''}
+                ${isAdmin() && isReady && waUrl ? `<div class="pt-1" onclick="event.stopPropagation()"><a href="${waUrl}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-black">WhatsApp (Diyaar)</a></div>` : ''}
               </div>
             `;
           }).join('') : `<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-500 border border-slate-200 col-span-full">Ma jiraan dalabaad weli.</div>`}
@@ -851,7 +935,21 @@
             <label class="block font-bold mb-1">Sawirka Dharka</label>
             <input id="o-photo" type="file" accept="image/*" onchange="handlePhotoUpload(event)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
           </div>
-          <div><label class="block font-bold mb-1">Cabirrada / Fiiro Gaar ah</label><textarea id="o-notes" rows="2" class="w-full rounded-xl border border-slate-300 px-3 py-2">${esc(defaultNotes)}</textarea></div>
+          <div class="bg-purple-50/70 border border-purple-200 rounded-2xl p-3 space-y-2">
+            <p class="text-[11px] font-black text-purple-950">Cabirrada Dharka (9 Qaybood)</p>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div><label class="block text-[10px] font-bold mb-0.5">1. Qoorta</label><input id="m-neck" placeholder='15"' class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5" /></div>
+              <div><label class="block text-[10px] font-bold mb-0.5">2. Garabka</label><input id="m-shoulder" placeholder='16"' class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5" /></div>
+              <div><label class="block text-[10px] font-bold mb-0.5">3. Xabadka</label><input id="m-chest" placeholder='42"' class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5" /></div>
+              <div><label class="block text-[10px] font-bold mb-0.5">4. Gacmaha</label><input id="m-sleeve" placeholder='23"' class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5" /></div>
+              <div><label class="block text-[10px] font-bold mb-0.5">5. Dhererka</label><input id="m-length" placeholder='56"' class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5" /></div>
+              <div><label class="block text-[10px] font-bold mb-0.5">6. Dhexda</label><input id="m-waist" placeholder='36"' class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5" /></div>
+              <div><label class="block text-[10px] font-bold mb-0.5">7. Misigta</label><input id="m-hip" placeholder='44"' class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5" /></div>
+              <div><label class="block text-[10px] font-bold mb-0.5">8. Gacmo-furka</label><input id="m-cuff" placeholder='8"' class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5" /></div>
+              <div><label class="block text-[10px] font-bold mb-0.5">9. Dhererka Goobta</label><input id="m-hem" placeholder='40"' class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5" /></div>
+            </div>
+          </div>
+          <div><label class="block font-bold mb-1">Faahfaahin Dheeraad ah</label><textarea id="o-notes" rows="2" class="w-full rounded-xl border border-slate-300 px-3 py-2">${esc(defaultNotes)}</textarea></div>
           <button type="submit" class="w-full py-3 rounded-2xl gold-btn font-black">Kaydi Dalabka</button>
         </form>
       `);
@@ -871,6 +969,17 @@
       const orderDate = val('o-date') || new Date().toISOString().slice(0, 10);
       const garmentType = val('o-garment') || 'Xijaab';
       const urgent = Boolean(document.getElementById('o-urgent')?.checked);
+      const measurements = {
+        neck: val('m-neck'),
+        shoulder: val('m-shoulder'),
+        chest: val('m-chest'),
+        sleeve: val('m-sleeve'),
+        length: val('m-length'),
+        waist: val('m-waist'),
+        hip: val('m-hip'),
+        cuff: val('m-cuff'),
+        hem: val('m-hem')
+      };
 
       const order = {
         id,
@@ -880,6 +989,7 @@
         employeeId: emp?.id || '',
         employeeName: emp?.name || '',
         garmentType,
+        measurements,
         urgent,
         orderDate,
         dueDate: val('o-due'),
@@ -912,19 +1022,32 @@
       const o = (db.orders || []).find(x => x.id === orderId);
       if (!o) return;
       const bal = orderBalance(o);
-      const phoneDigits = String(o.customerPhone || '').replace(/\D+/g, '');
-      const waMsg = encodeURIComponent(`Salaan ${o.customerName}, dalabkaaga ${o.id} (${o.garmentType || 'Dhar'}) waa diyaar. Haraaga: ${money(bal)}. Mahadsanid — Al Qaasimi tailor Pro.`);
-      const waUrl = phoneDigits ? `https://wa.me/${phoneDigits}?text=${waMsg}` : '';
+      const cleanPhone = String(o.customerPhone || '').replace(/\D+/g, '');
+      const waMsg = encodeURIComponent(`Salaan ${o.customerName}, dalabkaaga ${o.id} (${o.garmentType || 'Xijaab'}) waa diyaar — Al Qaasimi tailor Pro.`);
+      const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}?text=${waMsg}` : '';
 
       openModal(`Dalabka ${o.id}`, `
         <div class="space-y-3">
           <div class="flex items-center justify-between">
-            <span class="font-black text-purple-950 text-sm">${esc(o.customerName)}</span>
-            <span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-purple-100 text-purple-900">${esc(o.status)}</span>
+            <span class="font-black text-purple-950">${esc(o.customerName)} (${esc(o.customerPhone || '-')})</span>
+            <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-900">${esc(o.status)}</span>
           </div>
           <p class="text-slate-600">Nooca: <strong>${esc(o.garmentType || 'Xijaab')}</strong> • Shaqaale: <strong>${esc(o.employeeName || '-')}</strong></p>
           <p class="text-slate-600">La keenay: <strong>${esc(o.orderDate || '-')}</strong> • Diyaar: <strong>${esc(o.dueDate || '-')}</strong></p>
           ${o.photo ? `<img src="${o.photo}" alt="Sawirka dharka" class="w-full max-h-52 object-cover rounded-2xl border border-slate-200" />` : ''}
+          ${o.measurements && Object.values(o.measurements).some(Boolean) ? `
+            <div class="p-3 rounded-xl bg-purple-50 border border-purple-200 text-slate-800 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+              ${o.measurements.neck ? `<div><span class="text-slate-500">Qoorta:</span> <strong>${esc(o.measurements.neck)}</strong></div>` : ''}
+              ${o.measurements.shoulder ? `<div><span class="text-slate-500">Garabka:</span> <strong>${esc(o.measurements.shoulder)}</strong></div>` : ''}
+              ${o.measurements.chest ? `<div><span class="text-slate-500">Xabadka:</span> <strong>${esc(o.measurements.chest)}</strong></div>` : ''}
+              ${o.measurements.sleeve ? `<div><span class="text-slate-500">Gacmaha:</span> <strong>${esc(o.measurements.sleeve)}</strong></div>` : ''}
+              ${o.measurements.length ? `<div><span class="text-slate-500">Dhererka:</span> <strong>${esc(o.measurements.length)}</strong></div>` : ''}
+              ${o.measurements.waist ? `<div><span class="text-slate-500">Dhexda:</span> <strong>${esc(o.measurements.waist)}</strong></div>` : ''}
+              ${o.measurements.hip ? `<div><span class="text-slate-500">Misigta:</span> <strong>${esc(o.measurements.hip)}</strong></div>` : ''}
+              ${o.measurements.cuff ? `<div><span class="text-slate-500">Gacmo-furka:</span> <strong>${esc(o.measurements.cuff)}</strong></div>` : ''}
+              ${o.measurements.hem ? `<div><span class="text-slate-500">Dhererka Goobta:</span> <strong>${esc(o.measurements.hem)}</strong></div>` : ''}
+            </div>
+          ` : ''}
           ${o.notes ? `<div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700">${esc(o.notes)}</div>` : ''}
           ${isAdmin() ? `
             <div class="grid grid-cols-3 gap-2 bg-purple-50 p-3 rounded-2xl text-center">
@@ -1059,7 +1182,7 @@
     }
 
     // =========================================================================
-    // 7. EMPLOYEES, PAYMENTS, EXPENSES, ATTENDANCE, REPORTS
+    // 7. EMPLOYEES, PAYMENTS, EXPENSES, REPORTS
     // =========================================================================
     function renderEmployees(el) {
       const list = (db.employees || []).filter(e => !String(e.id || '').startsWith('adm'));
@@ -1115,7 +1238,9 @@
     function deleteEmployee(employeeId) {
       if (!isAdmin()) return;
       db.employees = (db.employees || []).filter(e => e.id !== employeeId);
+      db.attendance = (db.attendance || []).filter(a => a.employeeId !== employeeId);
       markDeleted('employees', employeeId);
+      if (currentEmployeeId === employeeId) currentEmployeeId = null;
       saveDB(true);
       populateLoginAccounts();
       showToast('Shaqaalaha waa la tirtiray');
@@ -1243,69 +1368,6 @@
       renderExpenses(document.getElementById('main-content'));
     }
 
-    function renderAttendance(el) {
-      const today = new Date().toISOString().slice(0, 10);
-      const staff = (db.employees || []).filter(e => e.active !== false);
-      const presentCount = staff.filter(e => db.attendance.some(a => a.date === today && a.employeeId === e.id && a.status === 'Present')).length;
-      const absentCount = staff.filter(e => db.attendance.some(a => a.date === today && a.employeeId === e.id && a.status === 'Absent')).length;
-
-      el.innerHTML = `
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-base font-black text-purple-950">Xaadirinta Maanta (${today})</h2>
-            <p class="text-[11px] text-slate-500">Jooga: <strong class="text-emerald-700">${presentCount}</strong> • Maqan: <strong class="text-rose-600">${absentCount}</strong> • Wadarta: <strong>${staff.length}</strong></p>
-          </div>
-          <button onclick="markAllPresent('${today}')" class="px-4 py-2 rounded-2xl gold-btn text-xs font-black shadow">Dhammaan Jooga</button>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          ${staff.map(emp => {
-            const rec = db.attendance.find(a => a.date === today && a.employeeId === emp.id);
-            const status = rec?.status || 'Pending';
-            const badge = status === 'Present' ? 'bg-emerald-100 text-emerald-800' : status === 'Absent' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800';
-            return `
-              <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5">
-                <div class="flex items-center justify-between">
-                  <div>
-                    <p class="text-sm font-black text-slate-900">${esc(emp.name)}</p>
-                    <p class="text-[11px] text-slate-500">${esc(rec?.time || 'Waqti lama diiwaangelin')}</p>
-                  </div>
-                  <span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full ${badge}">${status}</span>
-                </div>
-                <div class="grid grid-cols-3 gap-1.5 text-xs">
-                  <button onclick="setAttendance('${emp.id}','${today}','Present')" class="py-1.5 rounded-xl ${status === 'Present' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'} font-bold">Jooga</button>
-                  <button onclick="setAttendance('${emp.id}','${today}','Absent')" class="py-1.5 rounded-xl ${status === 'Absent' ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-700'} font-bold">Maqan</button>
-                  <button onclick="setAttendance('${emp.id}','${today}','Late')" class="py-1.5 rounded-xl ${status === 'Late' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-700'} font-bold">Daahay</button>
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `;
-    }
-
-    function markAllPresent(date) {
-      (db.employees || []).filter(e => e.active !== false).forEach(emp => setAttendance(emp.id, date, 'Present', false));
-      saveDB(true);
-      showToast('Dhammaan shaqaalaha waa loo qoray Jooga');
-      renderAttendance(document.getElementById('main-content'));
-    }
-
-    function setAttendance(employeeId, date, status, shouldRender = true) {
-      const nowTime = new Date().toTimeString().slice(0, 5);
-      const idx = db.attendance.findIndex(a => a.date === date && a.employeeId === employeeId);
-      if (idx >= 0) {
-        db.attendance[idx].status = status;
-        db.attendance[idx].time = nowTime;
-      } else {
-        db.attendance.push({ id: `ATT-${date}-${employeeId}`, date, employeeId, status, time: nowTime });
-      }
-      if (shouldRender) {
-        saveDB(true);
-        showToast(`Xaadirinta: ${status}`);
-        renderAttendance(document.getElementById('main-content'));
-      }
-    }
-
     function renderReports(el) {
       const rev = (db.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0);
       const exp = (db.expenses || []).reduce((s, x) => s + Number(x.amount || 0), 0);
@@ -1404,8 +1466,10 @@
       if (!pin) return;
       const adm = (db.admins || []).find(a => a.id === id);
       if (adm) adm.pin = pin;
-      if (id === 'adm-main') db.adminPin = pin;
+      if (id === 'adm-main' || adm?.isPrimary) db.adminPin = pin;
+      db.updatedAt = Date.now();
       saveDB(true);
+      populateLoginAccounts();
       showToast('PIN-ka Admin-ka waa la beddelay');
       renderSettings(document.getElementById('main-content'));
     }
@@ -1440,7 +1504,7 @@
       reader.onload = () => {
         try {
           const parsed = JSON.parse(String(reader.result || '{}'));
-          db = { ...structuredClone(DEFAULT_DB), ...parsed };
+          db = { ...cloneDefaultDB(), ...parsed };
           saveDB(true);
           populateLoginAccounts();
           showToast('Xogta waa la soo celiyey');
@@ -1479,6 +1543,7 @@
       populateLoginAccounts();
       updateNotificationBadge();
       pullFromSupabase(false);
+      startAutoSync();
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('./service-worker.js').catch(() => {});
       }
