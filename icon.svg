@@ -1,16 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Al Qaasimi tailor Pro">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#3b0764"/>
-      <stop offset="100%" stop-color="#7e22ce"/>
+      <stop offset="0%" stop-color="#2e074d" />
+      <stop offset="55%" stop-color="#581c87" />
+      <stop offset="100%" stop-color="#701a75" />
     </linearGradient>
     <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#d4af37"/>
-      <stop offset="50%" stop-color="#f5d76e"/>
-      <stop offset="100%" stop-color="#b8860b"/>
+      <stop offset="0%" stop-color="#f5d76e" />
+      <stop offset="55%" stop-color="#d4af37" />
+      <stop offset="100%" stop-color="#b8860b" />
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <circle cx="256" cy="256" r="170" fill="none" stroke="url(#gold)" stroke-width="18"/>
-  <text x="256" y="305" font-family="Inter, Arial, sans-serif" font-size="165" font-weight="800" fill="url(#gold)" text-anchor="middle">AQ</text>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <rect x="26" y="26" width="460" height="460" rx="92" fill="none" stroke="url(#gold)" stroke-width="8" stroke-opacity="0.65" />
+  <g fill="none" stroke="url(#gold)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="176" cy="348" r="46" />
+    <circle cx="336" cy="348" r="46" />
+    <path d="M210 314 L344 148" />
+    <path d="M302 314 L168 148" />
+  </g>
+  <circle cx="256" cy="256" r="14" fill="#fef08a" />
 </svg>
