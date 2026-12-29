@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Al Qaasimi tailor Pro</title>
   <meta name="theme-color" content="#581c87" />
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="manifest" href="./manifest.json?v=8" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg?v=8" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=8" />
+  <link rel="apple-touch-icon" href="./icon-192.png?v=8" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -118,8 +119,8 @@
     const SUPABASE_URL = 'https://zqizjxpdpsmklvidnmzz.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_SjuBG2SHyppujR5jGG02nQ_iMOdtdRO';
     const SUPABASE_ROW_ID = 'app_state';
-    const STORAGE_KEY = 'al_qaasimi_db_v2';
-    const SNAPSHOT_KEY = 'al_qaasimi_backup_v2';
+    const STORAGE_KEY = 'al_qaasimi_db_v4';
+    const SNAPSHOT_KEY = 'al_qaasimi_backup_v4';
     const AUTO_SYNC_INTERVAL_MS = 20000;
 
     const DEFAULT_DB = {
@@ -130,9 +131,7 @@
         { id: 'adm-main', name: 'Qaasim Ibraahim Gureey', phone: '', pin: '0000', isPrimary: true }
       ],
       customers: [],
-      employees: [
-        { id: 'emp-1', name: 'Shaqaale 1', phone: '', role: 'Tailor', pin: '1234', active: true }
-      ],
+      employees: [],
       orders: [],
       payments: [],
       expenses: [],
@@ -158,7 +157,7 @@
         const deletedEmp = new Set(deletedIds.employees || []);
         const mergedEmp = Array.isArray(parsed.employees)
           ? parsed.employees.filter(e => !deletedEmp.has(e.id))
-          : base.employees.filter(e => !deletedEmp.has(e.id));
+          : [];
         const admins = Array.isArray(parsed.admins) && parsed.admins.length ? parsed.admins : base.admins;
         const mainAdm = admins.find(a => a.id === 'adm-main') || admins[0];
         if (mainAdm && (!mainAdm.name || mainAdm.name === 'Main Admin')) {
@@ -180,6 +179,58 @@
     }
 
     let db = loadDB();
+
+    // Nadiifin hal mar ah oo xogtii hore (macaamiil, shaqaale, dalabaad, lacago, kharash, xaadirin)
+    // si app-ku ugu wareego Main Admin (Qaasim Ibraahim Gureey) oo keliya.
+    (function handoverCleanResetOnce() {
+      const HANDOVER_FLAG = 'al_qaasimi_handover_clean_v4';
+      if (localStorage.getItem(HANDOVER_FLAG)) return;
+
+      const fresh = cloneDefaultDB();
+      const prevEmpIds = (db.employees || []).map(e => e.id).filter(Boolean);
+      const prevCustIds = (db.customers || []).map(c => c.id).filter(Boolean);
+      const prevOrderIds = (db.orders || []).map(o => o.id).filter(Boolean);
+      const prevPayIds = (db.payments || []).map(p => p.id).filter(Boolean);
+      const prevExpIds = (db.expenses || []).map(x => x.id).filter(Boolean);
+      const prevAttIds = (db.attendance || []).map(a => a.id).filter(Boolean);
+
+      db = {
+        ...fresh,
+        updatedAt: Date.now(),
+        adminPin: db.adminPin || fresh.adminPin,
+        admins: [
+          { id: 'adm-main', name: 'Qaasim Ibraahim Gureey', phone: '', pin: db.adminPin || '0000', isPrimary: true }
+        ],
+        designs: Array.isArray(db.designs) && db.designs.length ? db.designs : fresh.designs,
+        deletedIds: {
+          ...fresh.deletedIds,
+          employees: Array.from(new Set([...(db.deletedIds?.employees || []), ...prevEmpIds])),
+          customers: Array.from(new Set([...(db.deletedIds?.customers || []), ...prevCustIds])),
+          orders: Array.from(new Set([...(db.deletedIds?.orders || []), ...prevOrderIds])),
+          payments: Array.from(new Set([...(db.deletedIds?.payments || []), ...prevPayIds])),
+          expenses: Array.from(new Set([...(db.deletedIds?.expenses || []), ...prevExpIds])),
+          attendance: Array.from(new Set([...(db.deletedIds?.attendance || []), ...prevAttIds]))
+        }
+      };
+
+      try {
+        // Nadiifi keys-kii hore ee v2, v3 & v4 si aysan dib u soo noqon
+        localStorage.removeItem('al_qaasimi_db_v2');
+        localStorage.removeItem('al_qaasimi_backup_v2');
+        localStorage.removeItem('al_qaasimi_db_v3');
+        localStorage.removeItem('al_qaasimi_backup_v3');
+        localStorage.removeItem('al_qaasimi_handover_clean_v3');
+        const serialized = JSON.stringify(db);
+        localStorage.setItem(STORAGE_KEY, serialized);
+        localStorage.setItem(SNAPSHOT_KEY, serialized);
+        localStorage.setItem(HANDOVER_FLAG, '1');
+      } catch (_) {}
+      // Ku riix xogta nadiifka ah Supabase si aaladaha kale uusan uga soo celin xogtii hore
+      setTimeout(() => {
+        if (typeof pushToSupabase === 'function') pushToSupabase();
+      }, 400);
+    })();
+
     let currentRole = 'admin';
     let currentAdminId = 'adm-main';
     let currentEmployeeId = null;
@@ -343,7 +394,6 @@
           const localTs = Number(db.updatedAt || 0);
           const remoteTs = Number(remote.updatedAt || 0);
 
-          // Haddii local uu ka cusub yahay remote (tusaale dalab cusub oo hadda la sameeyey), ha tirtirin xogta local
           if (localTs > remoteTs + 1500) {
             db.customers = mergeById(remote.customers, db.customers, del.customers);
             db.orders = mergeById(remote.orders, db.orders, del.orders);
@@ -722,7 +772,6 @@
       const reminders = getReminderOrders();
       const pendingApprovals = orders.filter(o => o.status === 'Pending Approval');
       const recentOrders = orders.slice(0, 6);
-      const staff = (db.employees || []).filter(e => e.active !== false && !String(e.id || '').startsWith('adm'));
 
       const byMethod = { 'EVC Plus': 0, 'eDhab': 0, 'Waafi': 0 };
       (db.payments || []).forEach(p => {
@@ -1590,7 +1639,7 @@
               <button onclick="openAddEmployeeModal()" class="px-3 py-1.5 rounded-xl gold-btn text-xs font-black">+ Ku Dar Shaqaale</button>
             </div>
             <div class="space-y-1.5">
-              ${staff.map(e => `<div class="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 last:border-0"><span class="font-bold">${esc(e.name)} (${esc(e.phone || '-')})</span><button onclick="deleteEmployee('${esc(e.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Tirtir</button></div>`).join('')}
+              ${staff.length ? staff.map(e => `<div class="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 last:border-0"><span class="font-bold">${esc(e.name)} (${esc(e.phone || '-')})</span><button onclick="deleteEmployee('${esc(e.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Tirtir</button></div>`).join('') : `<p class="text-xs text-slate-400">Weli shaqaale lama darin.</p>`}
             </div>
           </div>
           <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
