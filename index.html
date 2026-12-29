@@ -187,10 +187,32 @@
     let currentLang = localStorage.getItem('al_qaasimi_lang') || 'so';
     let isSyncing = false;
     let pendingPush = false;
+    let syncWatchdogTimer = null;
     let lastSyncTime = '';
     let pendingPhotoDataUrl = '';
     let pendingDesignPhotoDataUrl = '';
     let autoSyncTimer = null;
+
+    function armSyncWatchdog() {
+      if (syncWatchdogTimer) clearTimeout(syncWatchdogTimer);
+      syncWatchdogTimer = setTimeout(() => {
+        if (isSyncing) {
+          isSyncing = false;
+          setSyncBadge('↻ Retry', 'text-rose-300');
+          if (pendingPush) {
+            pendingPush = false;
+            pushToSupabase();
+          }
+        }
+      }, 12000);
+    }
+
+    function clearSyncWatchdog() {
+      if (syncWatchdogTimer) {
+        clearTimeout(syncWatchdogTimer);
+        syncWatchdogTimer = null;
+      }
+    }
 
     function setSyncBadge(text, colorClass = 'text-emerald-300') {
       const el = document.getElementById('sync-badge');
@@ -228,9 +250,11 @@
       if (isSyncing) {
         pendingPush = true;
         setSyncBadge('↻ Pending', 'text-amber-300');
+        armSyncWatchdog();
         return;
       }
       isSyncing = true;
+      armSyncWatchdog();
       setSyncBadge('↻ Syncing', 'text-amber-300');
       try {
         const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/app_state?on_conflict=id`, {
@@ -243,17 +267,21 @@
           },
           body: JSON.stringify([{ id: SUPABASE_ROW_ID, data: db, updated_at: new Date(db.updatedAt || Date.now()).toISOString() }])
         });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(`HTTP ${res.status} ${errText}`);
+        }
         lastSyncTime = new Date().toTimeString().slice(0, 5);
         setSyncBadge(`↻ Live ${lastSyncTime}`, 'text-emerald-300');
-      } catch (_) {
+      } catch (err) {
         pendingPush = true;
-        setSyncBadge('↻ Retry', 'text-rose-300');
+        setSyncBadge('↻ Offline', 'text-rose-300');
       } finally {
+        clearSyncWatchdog();
         isSyncing = false;
         if (pendingPush) {
           pendingPush = false;
-          setTimeout(() => pushToSupabase(), 400);
+          setTimeout(() => pushToSupabase(), 500);
         }
       }
     }
@@ -274,9 +302,12 @@
       }
       if (isSyncing) {
         pendingPush = true;
+        setSyncBadge('↻ Pending', 'text-amber-300');
+        armSyncWatchdog();
         return;
       }
       isSyncing = true;
+      armSyncWatchdog();
       setSyncBadge('↻ Pulling', 'text-amber-300');
       try {
         const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/app_state?id=eq.${encodeURIComponent(SUPABASE_ROW_ID)}&select=data,updated_at`, {
@@ -286,7 +317,10 @@
             'Cache-Control': 'no-cache'
           }
         });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(`HTTP ${res.status} ${errText}`);
+        }
         const rows = await res.json();
         const remote = rows?.[0]?.data;
         if (remote && typeof remote === 'object') {
@@ -339,10 +373,11 @@
         lastSyncTime = new Date().toTimeString().slice(0, 5);
         setSyncBadge(`↻ Live ${lastSyncTime}`, 'text-emerald-300');
         if (showMsg) showToast('Xogta waa la cusboonaysiiyey');
-      } catch (_) {
+      } catch (err) {
         setSyncBadge('↻ Offline', 'text-amber-300');
-        if (showMsg) showToast('Sync-ga lama gaari karo (Local ayaa shaqaynaya)');
+        if (showMsg) showToast(`Sync error: ${String(err?.message || 'Supabase lama gaari karo').slice(0, 80)}`);
       } finally {
+        clearSyncWatchdog();
         isSyncing = false;
         if (pendingPush) {
           pendingPush = false;
