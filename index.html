@@ -254,9 +254,15 @@
         return;
       }
       isSyncing = true;
+      pendingPush = false;
       armSyncWatchdog();
       setSyncBadge('↻ Syncing', 'text-amber-300');
       try {
+        const payload = [{
+          id: SUPABASE_ROW_ID,
+          data: db,
+          updated_at: new Date(db.updatedAt || Date.now()).toISOString()
+        }];
         const res = await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/app_state?on_conflict=id`, {
           method: 'POST',
           headers: {
@@ -265,7 +271,7 @@
             'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
             'Prefer': 'resolution=merge-duplicates,return=minimal'
           },
-          body: JSON.stringify([{ id: SUPABASE_ROW_ID, data: db, updated_at: new Date(db.updatedAt || Date.now()).toISOString() }])
+          body: JSON.stringify(payload)
         });
         if (!res.ok) {
           const errText = await res.text().catch(() => '');
@@ -279,9 +285,9 @@
       } finally {
         clearSyncWatchdog();
         isSyncing = false;
-        if (pendingPush) {
+        if (pendingPush && navigator.onLine) {
           pendingPush = false;
-          setTimeout(() => pushToSupabase(), 500);
+          setTimeout(() => pushToSupabase(), 800);
         }
       }
     }
@@ -301,9 +307,7 @@
         return;
       }
       if (isSyncing) {
-        pendingPush = true;
-        setSyncBadge('↻ Pending', 'text-amber-300');
-        armSyncWatchdog();
+        if (showMsg) showToast('Sync ayaa socda, sug hal ilbiriqsi...');
         return;
       }
       isSyncing = true;
@@ -335,32 +339,42 @@
             designs: Array.from(new Set([...(db.deletedIds.designs || []), ...(remote.deletedIds?.designs || [])]))
           };
           db.deletedIds = del;
-          db.customers = mergeById(db.customers, remote.customers, del.customers);
-          db.orders = mergeById(db.orders, remote.orders, del.orders);
-          db.payments = mergeById(db.payments, remote.payments, del.payments);
-          db.expenses = mergeById(db.expenses, remote.expenses, del.expenses);
-          db.employees = mergeById(db.employees, remote.employees, del.employees);
-          db.attendance = mergeById(db.attendance, remote.attendance, del.attendance);
-          db.admins = mergeById(db.admins, remote.admins, del.admins);
-          db.designs = mergeById(db.designs, remote.designs, del.designs);
-          if (!db.admins.length) db.admins = cloneDefaultDB().admins;
-          const mainAdmNameFix = (db.admins || []).find(a => a.id === 'adm-main') || db.admins[0];
-          if (mainAdmNameFix && (!mainAdmNameFix.name || mainAdmNameFix.name === 'Main Admin')) {
-            mainAdmNameFix.name = 'Qaasim Ibraahim Gureey';
-          }
 
           const localTs = Number(db.updatedAt || 0);
           const remoteTs = Number(remote.updatedAt || 0);
-          if (remoteTs > localTs) {
+
+          // Haddii local uu ka cusub yahay remote (tusaale dalab cusub oo hadda la sameeyey), ha tirtirin xogta local
+          if (localTs > remoteTs + 1500) {
+            db.customers = mergeById(remote.customers, db.customers, del.customers);
+            db.orders = mergeById(remote.orders, db.orders, del.orders);
+            db.payments = mergeById(remote.payments, db.payments, del.payments);
+            db.expenses = mergeById(remote.expenses, db.expenses, del.expenses);
+            db.employees = mergeById(remote.employees, db.employees, del.employees);
+            db.attendance = mergeById(remote.attendance, db.attendance, del.attendance);
+            db.admins = mergeById(remote.admins, db.admins, del.admins);
+            db.designs = mergeById(remote.designs, db.designs, del.designs);
+            pendingPush = true;
+          } else {
+            db.customers = mergeById(db.customers, remote.customers, del.customers);
+            db.orders = mergeById(db.orders, remote.orders, del.orders);
+            db.payments = mergeById(db.payments, remote.payments, del.payments);
+            db.expenses = mergeById(db.expenses, remote.expenses, del.expenses);
+            db.employees = mergeById(db.employees, remote.employees, del.employees);
+            db.attendance = mergeById(db.attendance, remote.attendance, del.attendance);
+            db.admins = mergeById(db.admins, remote.admins, del.admins);
+            db.designs = mergeById(db.designs, remote.designs, del.designs);
             if (remote.adminPin) {
               db.adminPin = remote.adminPin;
               const mainAdm = (db.admins || []).find(a => a.id === 'adm-main') || db.admins[0];
               if (mainAdm) mainAdm.pin = remote.adminPin;
             }
-            db.updatedAt = remoteTs;
-          } else {
-            const mainAdm = (db.admins || []).find(a => a.id === 'adm-main') || db.admins[0];
-            if (mainAdm && db.adminPin) mainAdm.pin = db.adminPin;
+            db.updatedAt = Math.max(localTs, remoteTs);
+          }
+
+          if (!db.admins.length) db.admins = cloneDefaultDB().admins;
+          const mainAdmNameFix = (db.admins || []).find(a => a.id === 'adm-main') || db.admins[0];
+          if (mainAdmNameFix && (!mainAdmNameFix.name || mainAdmNameFix.name === 'Main Admin')) {
+            mainAdmNameFix.name = 'Qaasim Ibraahim Gureey';
           }
 
           saveDB(false);
@@ -379,9 +393,9 @@
       } finally {
         clearSyncWatchdog();
         isSyncing = false;
-        if (pendingPush) {
+        if (pendingPush && navigator.onLine) {
           pendingPush = false;
-          pushToSupabase();
+          setTimeout(() => pushToSupabase(), 500);
         }
       }
     }
@@ -389,19 +403,23 @@
     function startAutoSync() {
       if (autoSyncTimer) clearInterval(autoSyncTimer);
       autoSyncTimer = setInterval(() => {
-        if (!document.hidden && navigator.onLine) {
+        if (!document.hidden && navigator.onLine && !isSyncing) {
           pullFromSupabase(false);
         }
       }, AUTO_SYNC_INTERVAL_MS);
 
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && navigator.onLine) {
+        if (!document.hidden && navigator.onLine && !isSyncing) {
           pullFromSupabase(false);
         }
       });
 
       window.addEventListener('online', () => {
-        pullFromSupabase(false);
+        if (pendingPush) {
+          pushToSupabase();
+        } else if (!isSyncing) {
+          pullFromSupabase(false);
+        }
       });
     }
 
@@ -805,23 +823,7 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2">
-            <div class="flex items-center justify-between">
-              <h3 class="text-xs font-black text-purple-950">Shaqaalaha & Shaqada (${staff.length})</h3>
-              <button onclick="navigate('employees')" class="text-[11px] font-bold text-purple-700 underline">Eeg</button>
-            </div>
-            ${staff.length ? staff.map(e => {
-              const activeJobs = orders.filter(o => o.employeeId === e.id && o.status !== 'Picked Up / Delivered').length;
-              return `
-                <div onclick="navigate('employees')" class="cursor-pointer py-1.5 border-b border-slate-100 last:border-0 flex items-center justify-between text-xs">
-                  <span class="font-bold text-slate-800 truncate">${esc(e.name)}</span>
-                  <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 shrink-0">${activeJobs} dalab</span>
-                </div>
-              `;
-            }).join('') : `<p class="text-xs text-slate-400">Ma jiraan shaqaale.</p>`}
-          </div>
-
-          <div class="lg:col-span-2 bg-white rounded-2xl p-4 border border-slate-200 space-y-2">
+          <div class="lg:col-span-3 bg-white rounded-2xl p-4 border border-slate-200 space-y-2">
             <div class="flex items-center justify-between">
               <h3 class="text-xs font-black text-purple-950">${esc(t('recentOrders'))}</h3>
               <button onclick="navigate('orders')" class="text-[11px] font-bold text-purple-700 underline">${esc(t('orders'))}</button>
